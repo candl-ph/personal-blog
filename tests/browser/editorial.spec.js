@@ -19,7 +19,9 @@ async function noOverflow(page) {
   ).toBeTruthy();
 }
 
-test("public journal, search, and article reading", async ({ page }) => {
+test("public journal, search, and article reading", async ({
+  page,
+}, testInfo) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
@@ -33,6 +35,10 @@ test("public journal, search, and article reading", async ({ page }) => {
     0,
   );
   await noOverflow(page);
+  await page.screenshot({
+    path: testInfo.outputPath("journal.png"),
+    fullPage: true,
+  });
   await page
     .getByRole("link", { name: "When a backup became a recovery plan" })
     .click();
@@ -53,6 +59,10 @@ test("write, preview, approve, publish, and keep revisions private", async ({
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await login(page);
+  await page.screenshot({
+    path: testInfo.outputPath("studio.png"),
+    fullPage: true,
+  });
   const title = `A useful browser experiment ${testInfo.project.name}`;
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page

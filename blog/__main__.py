@@ -1,4 +1,5 @@
 import argparse
+from contextlib import closing
 import getpass
 import json
 import os
@@ -52,7 +53,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         os.close(descriptor)
-        with sqlite3.connect(path) as source, sqlite3.connect(target) as destination:
+        with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(target)) as destination:
             source.backup(destination)
         print("Database backed up to "+str(target))
     else:

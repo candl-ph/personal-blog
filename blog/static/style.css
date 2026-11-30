@@ -711,6 +711,7 @@ input[type="checkbox"] {
   display: flex;
   flex-direction: column;
   z-index: 3;
+  overflow-y: auto;
 }
 .sidebar > .brand {
   color: white;
