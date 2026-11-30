@@ -3,6 +3,7 @@ import json
 import contextlib
 import os
 import socket
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -286,7 +287,7 @@ class BlogTest(unittest.TestCase):
 
     def test_agent_process_receives_no_application_secrets(self):
         command=Path(self.temp.name)/'fake-agent'
-        command.write_text('#!/usr/bin/python3\nimport json,os,sys\nprint(json.dumps({"title":"Test","has_secret": any(k in os.environ for k in ["APP_SECRET","ADMIN_PASSWORD_HASH","TODOLIZT_TOKEN"]),"cwd":os.getcwd(),"arguments":sys.argv[1:]}))\n')
+        command.write_text('#!'+sys.executable+'\nimport json,os,sys\nprint(json.dumps({"title":"Test","has_secret": any(k in os.environ for k in ["APP_SECRET","ADMIN_PASSWORD_HASH","TODOLIZT_TOKEN"]),"cwd":os.getcwd(),"arguments":sys.argv[1:]}))\n')
         command.chmod(0o700)
         with patch('blog.automation.shutil.which',return_value=str(command)), patch.dict(os.environ,{'AI_HOME':self.temp.name,'APP_SECRET':'do-not-forward','TODOLIZT_TOKEN':'do-not-forward'}):
             for provider in ('codex','cursor'):

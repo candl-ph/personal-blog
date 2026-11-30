@@ -1,6 +1,8 @@
 const { defineConfig, devices } = require("@playwright/test");
 const { existsSync } = require("node:fs");
 const python = existsSync(".venv/bin/python") ? ".venv/bin/python" : "python3";
+const external = process.env.BLOG_TEST_BASE_URL;
+const baseURL = external || "http://127.0.0.1:8787";
 
 module.exports = defineConfig({
   testDir: "./tests/browser",
@@ -9,7 +11,7 @@ module.exports = defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 60000,
   use: {
-    baseURL: "http://127.0.0.1:8787",
+    baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -26,10 +28,12 @@ module.exports = defineConfig({
       use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" },
     },
   ],
-  webServer: {
-    command: `${python} tests/preview_server.py`,
-    url: "http://127.0.0.1:8787/health",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120000,
-  },
+  webServer: external
+    ? undefined
+    : {
+        command: `${python} tests/preview_server.py`,
+        url: "http://127.0.0.1:8787/health",
+        reuseExistingServer: !process.env.CI,
+        timeout: 120000,
+      },
 });

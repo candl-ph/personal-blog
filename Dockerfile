@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock \
     && useradd --uid 10001 --create-home blog \
-    && mkdir /app/var && chown blog:blog /app/var
+    && mkdir /app/var /run/blog-config && chown blog:blog /app/var /run/blog-config
 COPY --chown=blog:blog blog ./blog
 COPY --chown=blog:blog wsgi.py .
 USER blog
