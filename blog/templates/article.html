@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} · {{ site.title }}{% endblock %}
+{% block description %}{{ post.summary }}{% endblock %}
+{% block head %}<link rel="canonical" href="{{ site_url }}/articles/{{ post.slug }}"><meta property="og:title" content="{{ post.title }}"><meta property="og:description" content="{{ post.summary }}"><meta property="og:type" content="article"><meta property="og:url" content="{{ site_url }}/articles/{{ post.slug }}">{% endblock %}
+{% block body %}
+<div class="public-shell"><header class="public-header"><a class="brand" href="/"><span class="brand-mark">f.</span><span>{{ site.title }}</span></a><a href="/">All fieldnotes</a></header>
+<main id="main" class="reading"><header class="article-header"><span class="eyebrow">{{ post.niche }}</span><h1>{{ post.title }}</h1><p class="article-deck">{{ post.summary }}</p><div class="byline"><span class="avatar">{{ post.author[:1] }}</span><div><strong>{{ post.author }}</strong><p><time datetime="{{ post.published_at }}">{{ post.published_at[:10] }}</time> · {{ [1, (post.body.split()|length / 200)|round(0, 'ceil')|int]|max }} min read{% if post.origin != 'manual' %} · Written with AI assistance{% endif %}</p></div></div></header><article class="prose">{{ content }}</article>
+{% if post.sources %}<aside class="article-sources"><h2>Sources & further reading</h2><ul>{% for source in post.sources %}<li><a href="{{ source.url }}" rel="noopener noreferrer">{{ source.title }}</a></li>{% endfor %}</ul></aside>{% endif %}
+<div class="article-end"><span class="asterisk" aria-hidden="true">✳</span><p>Thanks for reading.</p><a class="text-link" href="/">More from the journal</a></div></main><footer class="public-footer"><span>{{ site.title }}</span><a href="/feed.xml">Subscribe via RSS</a></footer></div>
+{% endblock %}
