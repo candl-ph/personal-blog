@@ -1,22 +1,16 @@
-name: Validate and deploy blog
+name: CI
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      deploy:
-        description: Deploy this explicitly selected revision after all checks pass
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
-  group: personal-blog-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   container:
-    name: Image and backend checks
+    name: Image
     runs-on:
       group: public-builds
       labels:
@@ -36,7 +30,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" "personal-blog:$GITHUB_SHA" \
             python -m unittest discover -s tests -v
   checks:
-    name: Desktop and mobile browser checks
+    name: Browser
     needs: container
     runs-on:
       group: public-builds
@@ -55,23 +49,3 @@ jobs:
           name: browser-failure-details
           path: test-results/
           retention-days: 3
-  deploy:
-    name: Deploy homelab port 9106
-    needs: [container, checks]
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && inputs.deploy)
-    runs-on:
-      group: public-builds
-      labels:
-        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
-    concurrency:
-      group: personal-blog-production-9106
-      cancel-in-progress: false
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Deploy the validated image and verify live behavior
-        env:
-          BLOG_IMAGE: personal-blog:${{ github.sha }}
-        run: bash scripts/deploy.sh
