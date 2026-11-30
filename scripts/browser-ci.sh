@@ -4,7 +4,12 @@ cd "$(dirname "$0")/.."
 : "${BLOG_IMAGE:?Set BLOG_IMAGE to the checked application image}"
 : "${GITHUB_WORKSPACE:=$PWD}"
 preview="personal-blog-browser-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-$$}"
-cleanup() { docker rm -f "$preview" >/dev/null 2>&1 || true; }
+browser="${preview}-playwright"
+cleanup() {
+  if ! timeout 30s docker rm -f "$preview" "$browser" >/dev/null 2>&1; then
+    echo "Container cleanup is delayed; Docker may still be removing the test containers." >&2
+  fi
+}
 trap cleanup EXIT
 docker run -d --name "$preview" --no-healthcheck --read-only --tmpfs /tmp \
   -p 127.0.0.1::8787 -e BROWSER_HOST=0.0.0.0 \
@@ -18,7 +23,7 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 if [[ "$ready" != true ]]; then docker logs "$preview"; exit 1; fi
-docker run --rm --network host --user "$(id -u):$(id -g)" \
+docker run --name "$browser" --network host --tmpfs /tmp:exec --user "$(id -u):$(id -g)" \
   -e CI=true -e HOME=/tmp -e BLOG_TEST_BASE_URL="$origin" \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
   mcr.microsoft.com/playwright:v1.65.0-noble \
