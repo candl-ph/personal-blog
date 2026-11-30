@@ -1,5 +1,6 @@
 import io
 import json
+import contextlib
 import os
 import socket
 import tempfile
@@ -167,6 +168,27 @@ class BlogTest(unittest.TestCase):
             self.assertIn(BODY,archive.read(article["slug"]+".md").decode())
             self.assertIn("settings.json",archive.namelist())
             self.assertNotIn("APP_SECRET",archive.read("settings.json").decode())
+
+    def test_online_backup_and_publisher_tick(self):
+        from blog.__main__ import main
+        article=self.transition(self.create(),'approve').json
+        with connect(self.path) as db:
+            db.execute("UPDATE articles SET status='scheduled',scheduled_at='2000-01-01T00:00:00+00:00' WHERE id=?",(article['id'],))
+        environment={'APP_SECRET':self.app.config['SECRET_KEY'],'ADMIN_PASSWORD_HASH':self.app.config['ADMIN_PASSWORD_HASH'],'DATABASE_PATH':self.path,'AI_PROVIDER':'disabled','SITE_URL':'http://localhost:8080'}
+        backup=Path(self.temp.name)/'backup.sqlite3'
+        with patch.dict(os.environ,environment),contextlib.redirect_stdout(io.StringIO()):
+            with patch('sys.argv',['blog','tick']):main()
+            with patch('sys.argv',['blog','backup','--output',str(backup)]):main()
+        with connect(backup) as db:
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+            self.assertIsNotNone(db.execute('SELECT published_content FROM articles').fetchone()[0])
+            self.assertIsNotNone(db.execute('SELECT last_seen FROM worker_heartbeats').fetchone())
+        self.assertEqual(backup.stat().st_mode & 0o777,0o600)
+
+    def test_malformed_urls_are_validation_errors(self):
+        from blog.editorial import web_url
+        for value in ('https://[broken','https://example.com:invalid/path','https://example.com:99999/path'):
+            with self.assertRaises(Invalid):web_url(value)
 
     def test_search_uses_only_live_snapshot(self):
         article = self.transition(self.create(),"approve").json

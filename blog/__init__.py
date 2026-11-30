@@ -8,6 +8,7 @@ import zipfile
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
@@ -34,6 +35,9 @@ def create_app(config=None):
     if not app.config["SECRET_KEY"] or len(app.config["SECRET_KEY"]) < 32 or app.config["SECRET_KEY"].startswith("replace-") or not app.config["ADMIN_PASSWORD_HASH"]:
         raise RuntimeError("Run `python -m blog setup` and load .env before starting. APP_SECRET (32+ characters) and ADMIN_PASSWORD_HASH are required.")
     web_url(app.config["SITE_URL"])
+    site_address = urlsplit(app.config["SITE_URL"])
+    if site_address.path or site_address.query or site_address.fragment:
+        raise RuntimeError("SITE_URL must be the site's HTTP(S) origin without a path, query or fragment.")
     initialize(app.config["DATABASE"])
 
     def db():

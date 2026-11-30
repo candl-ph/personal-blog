@@ -33,7 +33,11 @@ def text(value, limit, label, required=False):
 
 def web_url(value):
     value = text(value, 2000, "URL", True)
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+        parsed.port
+    except ValueError:
+        raise Invalid("Use a valid HTTP or HTTPS URL and port.") from None
     if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
         raise Invalid("Use a complete HTTP or HTTPS URL without embedded credentials.")
     return value

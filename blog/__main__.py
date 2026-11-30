@@ -50,9 +50,10 @@ def main():
         if target.exists():
             parser.error("Backup destination already exists; choose a new path.")
         target.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(descriptor)
         with sqlite3.connect(path) as source, sqlite3.connect(target) as destination:
             source.backup(destination)
-        os.chmod(target, 0o600)
         print("Database backed up to "+str(target))
     else:
         while True:
