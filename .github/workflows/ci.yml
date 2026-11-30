@@ -1,4 +1,4 @@
-name: Validate and deploy blog
+name: CI
 on:
   push:
     branches: [main]
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   container:
-    name: Image and backend checks
+    name: Image
     runs-on:
       group: public-builds
       labels:
@@ -36,7 +36,7 @@ jobs:
             -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" "personal-blog:$GITHUB_SHA" \
             python -m unittest discover -s tests -v
   checks:
-    name: Desktop and mobile browser checks
+    name: Checks
     needs: container
     runs-on:
       group: public-builds
@@ -56,7 +56,7 @@ jobs:
           path: test-results/
           retention-days: 3
   deploy:
-    name: Deploy homelab port 9106
+    name: Deploy
     needs: [container, checks]
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
