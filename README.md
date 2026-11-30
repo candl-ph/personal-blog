@@ -51,7 +51,7 @@ set +a
 .venv/bin/python -m blog serve
 ```
 
-Open [localhost:8080](http://localhost:8080); go to `/studio` and enter the password you chose. The setup command creates a mode-600 `.env` with a random session secret and a password hash. It will not overwrite an existing environment file. Neither the password nor credentials are saved in the repository.
+Open [localhost:8080](http://localhost:8080); go to `/studio` and sign in with username `bst` and the password you chose. Set `ADMIN_USERNAME` to change the local username. The setup command creates a mode-600 `.env` with a random session secret and a password hash. It will not overwrite an existing environment file. Neither the password nor credentials are saved in the repository.
 
 In a second terminal, load the same `.env` and start the publisher:
 
@@ -167,7 +167,7 @@ The first deployment creates random credentials inside the configuration volume 
 docker exec personal-blog-web-1 cat /run/blog-config/initial-admin-password
 ```
 
-Sign in at **http://192.168.1.99:9106/studio**. For password rotation, replace `admin-password-hash` and `app-secret` securely inside the config volume, remove the obsolete `initial-admin-password` file, and recreate both services. The bootstrap never overwrites existing credentials; the HTTP verifier skips its initial-password login probe after that password is removed/rotated, while still checking public health and anonymous access protection.
+Sign in at **https://blog.christiquis.pw/studio** with username **bst** and your configured password. Set `BLOG_ADMIN_USERNAME` when deploying to override the production username. For password rotation, replace `admin-password-hash` and `app-secret` securely inside the config volume, remove the obsolete `initial-admin-password` file, and recreate both services. The bootstrap never overwrites existing credentials; the HTTP verifier skips its initial-password login probe after that password is removed/rotated, while still checking public health and anonymous access protection.
 
 For local operations from a checkout of the deployed revision, set `BLOG_IMAGE=personal-blog:<full-deployed-SHA>` before using `docker compose -f compose.production.yaml ...`. For a consistent production backup:
 

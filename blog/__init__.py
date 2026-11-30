@@ -35,6 +35,7 @@ def create_app(config=None):
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=runtime_secret("APP_SECRET"), ADMIN_PASSWORD_HASH=runtime_secret("ADMIN_PASSWORD_HASH"),
+        ADMIN_USERNAME=os.environ.get("ADMIN_USERNAME", "bst"),
         DATABASE=os.environ.get("DATABASE_PATH", "var/blog.sqlite3"), SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080").rstrip("/"),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true",
@@ -44,6 +45,8 @@ def create_app(config=None):
         app.config.update(config)
     if not app.config["SECRET_KEY"] or len(app.config["SECRET_KEY"]) < 32 or app.config["SECRET_KEY"].startswith("replace-") or not app.config["ADMIN_PASSWORD_HASH"]:
         raise RuntimeError("Run `python -m blog setup` and load .env before starting. APP_SECRET (32+ characters) and ADMIN_PASSWORD_HASH are required.")
+    if not app.config["ADMIN_USERNAME"].strip() or len(app.config["ADMIN_USERNAME"]) > 100:
+        raise RuntimeError("ADMIN_USERNAME must contain 1 to 100 characters.")
     web_url(app.config["SITE_URL"])
     site_address = urlsplit(app.config["SITE_URL"])
     if site_address.path or site_address.query or site_address.fragment:
@@ -182,9 +185,11 @@ def create_app(config=None):
             attempt = conn.execute("SELECT * FROM login_attempts WHERE address=?", (address,)).fetchone()
             if attempt and attempt["attempts"] >= 10:
                 return render_template("login.html", error="Too many attempts. Try again in 15 minutes."), 429
-            if not check_password_hash(app.config["ADMIN_PASSWORD_HASH"], request.form.get("password", "")[:1000]):
+            password_valid = check_password_hash(app.config["ADMIN_PASSWORD_HASH"], request.form.get("password", "")[:1000])
+            username_valid = hmac.compare_digest(request.form.get("username", "").encode(), app.config["ADMIN_USERNAME"].encode())
+            if not (username_valid and password_valid):
                 conn.execute("INSERT INTO login_attempts VALUES (?,1,?) ON CONFLICT(address) DO UPDATE SET attempts=attempts+1", (address, stamp))
-                return render_template("login.html", error="That password did not match."), 401
+                return render_template("login.html", error="Username or password did not match."), 401
             conn.execute("DELETE FROM login_attempts WHERE address=?", (address,))
         session.clear()
         session.update(admin=True, csrf=secrets.token_urlsafe(32))

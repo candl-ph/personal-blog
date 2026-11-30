@@ -61,6 +61,7 @@ for attempt in $(seq 1 30); do
 done
 [[ "$ready" == true ]]
 docker run --rm --network host --read-only --tmpfs /tmp \
+  -e ADMIN_USERNAME="${BLOG_ADMIN_USERNAME:-bst}" \
   -v personal-blog-config:/run/blog-config:ro "$BLOG_IMAGE" \
   python -m blog.runtime verify --url "$BLOG_SITE_URL"
 trap - ERR

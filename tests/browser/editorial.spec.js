@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 
 async function login(page) {
   await page.goto("/studio");
+  await page.getByLabel("Username", { exact: true }).fill("bst");
   await page.getByLabel("Studio password").fill("browser-test-password");
   await page.getByRole("button", { name: "Enter writing studio" }).click();
   await expect(
@@ -18,6 +19,20 @@ async function noOverflow(page) {
     ),
   ).toBeTruthy();
 }
+
+test("studio requires both username and password", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Username", { exact: true }).fill("another-user");
+  await page.getByLabel("Studio password").fill("browser-test-password");
+  await page.getByRole("button", { name: "Enter writing studio" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Username or password did not match.");
+  expect((await page.request.get("/api/state")).status()).toBe(401);
+  await page.getByLabel("Username", { exact: true }).fill("bst");
+  await page.getByLabel("Studio password").fill("browser-test-password");
+  await page.getByRole("button", { name: "Enter writing studio" }).click();
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await noOverflow(page);
+});
 
 test("public journal, search, and article reading", async ({
   page,
