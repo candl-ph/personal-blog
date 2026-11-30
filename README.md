@@ -140,7 +140,7 @@ The production image runs the backend tests on Python 3.13. Browser validation r
 
 ## Homelab production deployment (9106)
 
-The production configuration is **separate from the local `.env`/bind-mount setup** above. `compose.production.yaml` runs the journal and publisher on homelab1 at **http://192.168.1.99:9106**, bound only to that LAN address. Ports 9101–9105 are assigned to other apps (including the bstclips reservation on 9104); 9110 is already assigned to StreamKeep.
+The production configuration is **separate from the local `.env`/bind-mount setup** above. `compose.production.yaml` runs the journal and publisher on homelab1 at **http://192.168.1.99:9106**, with port 9106 published on all IPv4 host interfaces (`0.0.0.0`). This preserves LAN access and lets the Cloudflare tunnel connect through the Docker gateway at **http://172.17.0.1:9106**. Keep the `blog.christiquis.pw` tunnel service URL pointed at that Docker gateway address. `BLOG_BIND_ADDRESS` can override the binding; `BLOG_SITE_URL` is independently configurable and defaults to the LAN URL used by deployment verification. Ports 9101–9105 are assigned to other apps (including the bstclips reservation on 9104); 9110 is already assigned to StreamKeep.
 
 The workflow deploys **after both validation jobs succeed** on pushes to `main`. Pull requests never deploy. An authorized maintainer can explicitly select a revision and deploy it using the existing CI workflow's manual trigger:
 

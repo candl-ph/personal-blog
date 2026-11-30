@@ -10,7 +10,7 @@ services:
       COOKIE_SECURE: ${BLOG_COOKIE_SECURE:-false}
       AI_PROVIDER: disabled
     ports:
-      - "${BLOG_BIND_ADDRESS:-192.168.1.99}:${BLOG_PORT:-9106}:8080"
+      - "${BLOG_BIND_ADDRESS:-0.0.0.0}:${BLOG_PORT:-9106}:8080"
     volumes: &volumes
       - blog-data:/app/var
       - blog-config:/run/blog-config:ro

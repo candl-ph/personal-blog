@@ -8,9 +8,9 @@ if [[ ! "$BLOG_IMAGE" =~ ^personal-blog:[a-f0-9]{40}$ ]]; then
   exit 1
 fi
 export BLOG_IMAGE
-export BLOG_BIND_ADDRESS="${BLOG_BIND_ADDRESS:-192.168.1.99}"
+export BLOG_BIND_ADDRESS="${BLOG_BIND_ADDRESS:-0.0.0.0}"
 export BLOG_PORT="${BLOG_PORT:-9106}"
-export BLOG_SITE_URL="${BLOG_SITE_URL:-http://${BLOG_BIND_ADDRESS}:${BLOG_PORT}}"
+export BLOG_SITE_URL="${BLOG_SITE_URL:-http://192.168.1.99:${BLOG_PORT}}"
 export BLOG_COOKIE_SECURE="${BLOG_COOKIE_SECURE:-false}"
 compose=(docker compose -f compose.production.yaml)
 "${compose[@]}" config --quiet
