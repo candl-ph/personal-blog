@@ -8,7 +8,7 @@ An independent blogging platform for **Chris Tiquis**. Write your own Markdown a
 - Password-protected writing studio with Markdown editing, safe preview, author/source notes, manual drafts, and publication settings.
 - Approval before publishing; scheduled posts run through a separate publisher. Editing clears approval and scheduling. A live article's previous approved version stays public while its next revision is private.
 - Optimistic concurrency: stale browser tabs cannot silently overwrite newer writing.
-- Niche settings for audience, tone, exclusions, trusted RSS/Atom sources, and opt-in draft intervals.
+- Independent niche and audience dropdowns with presets and custom entries, plus settings for tone, exclusions, trusted RSS/Atom sources, and opt-in draft intervals. Existing custom choices are preserved; saved niche and audience values guide each assisted draft.
 - New draft jobs through Codex or Cursor CLI, with job history, worker heartbeats, a four-minute provider deadline, and at most three attempts. Generation never edits existing articles or publishes them.
 - Wording-overlap reports against all working articles and saved source excerpts. Significant overlap requires an acknowledgment and a written original contribution before approval.
 - Markdown/metadata export, consistent SQLite backup, and a Docker deployment configuration.

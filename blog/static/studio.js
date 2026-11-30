@@ -8,6 +8,24 @@ let state,
   query = "",
   busy = false;
 const workspace = document.querySelector("#workspace");
+const nicheOptions = [
+  "Building & self-hosting",
+  "AI & automation",
+  "Software development",
+  "Productivity & learning",
+  "Business & entrepreneurship",
+  "Personal finance",
+  "Health & fitness",
+  "Travel & local guides",
+];
+const audienceOptions = [
+  "Beginners exploring the topic",
+  "Developers and technical practitioners",
+  "Homelab enthusiasts and self-hosters",
+  "Small business owners and entrepreneurs",
+  "Experienced practitioners seeking deeper insights",
+  "General readers looking for practical guidance",
+];
 const $ = (selector, root = document) => root.querySelector(selector);
 const node = (tag, text, cls) => {
   const element = document.createElement(tag);
@@ -422,11 +440,45 @@ function labeled(form, label, name, value, options = {}) {
   return element;
 }
 
+function presetField(form, label, name, value, choices, options = {}) {
+  const wrapper = node("div", undefined, "form-field");
+  const select = node("select");
+  select.id = `${form.id}-${name}-preset`;
+  select.required = !!options.required;
+  select.append(new Option(`Choose ${label.toLowerCase()}…`, ""));
+  choices.forEach((choice) => select.append(new Option(choice, choice)));
+  select.append(new Option("Custom…", "custom"));
+  const caption = node("label", label);
+  caption.htmlFor = select.id;
+  wrapper.append(caption, select);
+  form.append(wrapper);
+
+  const custom = labeled(
+    form, `Custom ${label.toLowerCase()}`, name, value, options,
+  );
+  let customValue = value && !choices.includes(value) ? value : "";
+  select.value = value ? (choices.includes(value) ? value : "custom") : "";
+  const update = () => {
+    const isCustom = select.value === "custom";
+    custom.parentElement.hidden = !isCustom;
+    custom.required = !!options.required && isCustom;
+    custom.value = isCustom ? customValue : select.value;
+  };
+  custom.addEventListener("input", () => {
+    customValue = custom.value;
+  });
+  select.addEventListener("change", () => {
+    update();
+    dirty = true;
+  });
+  update();
+}
+
 function renderNiches() {
   pageHeading(
     "GIVE YOUR WRITING A DIRECTION",
     "Good ideas need a little context.",
-    "Define your audience and trusted sources. Automation creates new drafts without changing your writing.",
+    "Choose a niche and audience, or add your own. Automation uses your saved choices to create new drafts without changing your writing.",
   );
   if (state.provider === "disabled")
     workspace.append(
@@ -459,8 +511,11 @@ function renderNiches() {
       ),
       node("h2", niche.name || "Add a niche"),
     );
-    labeled(form, "Name", "name", niche.name, { required: true, max: 100 });
-    labeled(form, "Who are you writing for?", "audience", niche.audience, {
+    presetField(form, "Niche", "name", niche.name, nicheOptions, {
+      required: true,
+      max: 100,
+    });
+    presetField(form, "Audience", "audience", niche.audience, audienceOptions, {
       multiline: true,
       rows: 2,
       max: 1000,

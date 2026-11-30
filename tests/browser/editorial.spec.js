@@ -19,6 +19,66 @@ async function noOverflow(page) {
   ).toBeTruthy();
 }
 
+test("select niche and audience presets or preserve custom choices", async ({
+  page,
+}, testInfo) => {
+  await login(page);
+  await page.getByRole("button", { name: "Niches & sources" }).click();
+  const existing = page.locator("#niche-1");
+  await expect(existing.getByLabel("Niche", { exact: true })).toHaveValue(
+    "Building & self-hosting",
+  );
+  await expect(existing.getByLabel("Audience", { exact: true })).toHaveValue("custom");
+  await expect(existing.getByLabel("Custom audience")).toHaveValue(
+    "Developers building useful tools and running their own services",
+  );
+
+  const create = page.locator("#niche-new");
+  await create.getByLabel("Niche", { exact: true }).selectOption("Software development");
+  await create.getByLabel("Audience", { exact: true }).selectOption("Beginners exploring the topic");
+  await expect(create.getByLabel("Custom niche")).toBeHidden();
+  await expect(create.getByLabel("Custom audience")).toBeHidden();
+  await create.getByRole("button", { name: "Create niche" }).click();
+  await expect(page.getByRole("status")).toContainText("Niche saved.");
+  const saved = page.locator("form.niche-card").filter({
+    has: page.getByRole("heading", { name: "Software development", exact: true }),
+  }).last();
+  const id = await saved.getAttribute("id");
+  await page.reload();
+  await page.getByRole("button", { name: "Niches & sources" }).click();
+  const form = page.locator(`#${id}`);
+  await expect(form.getByLabel("Niche", { exact: true })).toHaveValue("Software development");
+  await expect(form.getByLabel("Audience", { exact: true })).toHaveValue("Beginners exploring the topic");
+
+  const name = `Everyday cooking ${testInfo.project.name}`;
+  const audience = `Busy home cooks learning together on ${testInfo.project.name}`;
+  await form.getByLabel("Niche", { exact: true }).selectOption("custom");
+  await form.getByLabel("Custom niche").fill(name);
+  await form.getByLabel("Audience", { exact: true }).selectOption("custom");
+  await form.getByLabel("Custom audience").fill(audience);
+  await form.getByLabel("Niche", { exact: true }).selectOption("AI & automation");
+  await form.getByLabel("Niche", { exact: true }).selectOption("custom");
+  await expect(form.getByLabel("Custom niche")).toHaveValue(name);
+  await form.getByLabel("Audience", { exact: true }).selectOption("General readers looking for practical guidance");
+  await form.getByLabel("Audience", { exact: true }).selectOption("custom");
+  await expect(form.getByLabel("Custom audience")).toHaveValue(audience);
+  const saving = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/niches/${id.replace("niche-", "")}`) &&
+    response.request().method() === "PUT" && response.ok(),
+  );
+  await form.getByRole("button", { name: "Save niche" }).click();
+  await saving;
+  await expect(form.getByRole("heading", { name, exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Niches & sources" }).click();
+  await expect(form.getByLabel("Niche", { exact: true })).toHaveValue("custom");
+  await expect(form.getByLabel("Audience", { exact: true })).toHaveValue("custom");
+  await expect(form.getByLabel("Custom niche")).toHaveValue(name);
+  await expect(form.getByLabel("Custom audience")).toHaveValue(audience);
+  await noOverflow(page);
+  await form.screenshot({ path: testInfo.outputPath("niche-options.png") });
+});
+
 test("public journal, search, and article reading", async ({
   page,
 }, testInfo) => {
