@@ -30,9 +30,24 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     healthcheck:
-      disable: true
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,sqlite3; from datetime import datetime,timezone;
+          db=sqlite3.connect(os.environ["DATABASE_PATH"]);
+          row=db.execute("SELECT last_seen FROM worker_heartbeats WHERE kind='disabled'").fetchone();
+          db.close();
+          assert row and (datetime.now(timezone.utc)-datetime.fromisoformat(row[0])).total_seconds()<120
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 volumes:
   blog-data:
     name: personal-blog-data
+    external: true
   blog-config:
     name: personal-blog-config
+    external: true
