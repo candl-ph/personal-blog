@@ -31,7 +31,7 @@ def main():
             parser.error("Use at least 12 characters.")
         if password != getpass.getpass("Confirm password: "):
             parser.error("Passwords did not match.")
-        values = {"APP_SECRET": secrets.token_hex(32), "ADMIN_PASSWORD_HASH": generate_password_hash(password),
+        values = {"APP_SECRET": secrets.token_hex(32), "ADMIN_PASSWORD_HASH": generate_password_hash(password), "ADMIN_USERNAME": "bst",
                   "DATABASE_PATH": "var/blog.sqlite3", "SITE_URL": "http://localhost:8080", "COOKIE_SECURE": "false", "AI_PROVIDER": "disabled",
                   "BLOG_UID": str(os.getuid()), "BLOG_GID": str(os.getgid())}
         descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

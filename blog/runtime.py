@@ -74,7 +74,8 @@ def verify(url, directory):
         form.feed(response.read().decode())
     if not form.csrf:
         raise RuntimeError("The login page did not provide CSRF protection.")
-    data = urllib.parse.urlencode({"csrf": form.csrf, "password": initial.read_text().strip()}).encode()
+    data = urllib.parse.urlencode({"csrf": form.csrf, "username": os.environ.get("ADMIN_USERNAME", "bst"),
+                                  "password": initial.read_text().strip()}).encode()
     with opener.open(urllib.request.Request(url + "/login", data=data), timeout=10) as response:
         if urllib.parse.urlsplit(response.url).path != "/studio":
             raise RuntimeError("The live studio login did not succeed.")

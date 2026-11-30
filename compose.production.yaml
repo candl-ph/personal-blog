@@ -5,6 +5,7 @@ services:
     environment: &runtime
       APP_SECRET_FILE: /run/blog-config/app-secret
       ADMIN_PASSWORD_HASH_FILE: /run/blog-config/admin-password-hash
+      ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-bst}
       DATABASE_PATH: /app/var/blog.sqlite3
       SITE_URL: ${BLOG_SITE_URL:-http://192.168.1.99:9106}
       COOKIE_SECURE: ${BLOG_COOKIE_SECURE:-false}

@@ -39,7 +39,7 @@ class BlogTest(unittest.TestCase):
         self.client.get("/login")
         with self.client.session_transaction() as session:
             token = session["csrf"]
-        response = self.client.post("/login", data={"csrf":token, "password":"long-test-password"})
+        response = self.client.post("/login", data={"csrf":token, "username":self.app.config["ADMIN_USERNAME"], "password":"long-test-password"})
         self.assertEqual(response.status_code, 302)
         with self.client.session_transaction() as session:
             self.csrf = session["csrf"]
@@ -75,10 +75,36 @@ class BlogTest(unittest.TestCase):
         outsider.get("/login")
         with outsider.session_transaction() as session: token = session["csrf"]
         for _ in range(10):
-            self.assertEqual(outsider.post("/login", data={"csrf":token,"password":"wrong"}).status_code, 401)
-        self.assertEqual(outsider.post("/login", data={"csrf":token,"password":"long-test-password"}).status_code, 429)
+            self.assertEqual(outsider.post("/login", data={"csrf":token,"username":self.app.config["ADMIN_USERNAME"],"password":"wrong"}).status_code, 401)
+        self.assertEqual(outsider.post("/login", data={"csrf":token,"username":self.app.config["ADMIN_USERNAME"],"password":"long-test-password"}).status_code, 429)
         self.assertEqual(self.request("/api/logout").status_code, 200)
         self.assertEqual(self.client.get("/api/state").status_code, 401)
+
+    def test_login_requires_configured_username_and_password(self):
+        self.app.config["ADMIN_USERNAME"] = "studio-writer"
+        outsider = self.app.test_client()
+        outsider.get("/login")
+        with outsider.session_transaction() as session: token = session["csrf"]
+        errors = []
+        for username, password in (("bst", "long-test-password"),
+                                   ("", "long-test-password"),
+                                   ("studio-writer", "wrong")):
+            response = outsider.post("/login", data={"csrf":token, "username":username, "password":password})
+            self.assertEqual(response.status_code, 401)
+            self.assertIn(b"Username or password did not match.", response.data)
+            errors.append(response.data)
+            self.assertEqual(outsider.get("/api/state").status_code, 401)
+        self.assertEqual(errors[0], errors[1])
+        self.assertEqual(errors[1], errors[2])
+        self.assertEqual(outsider.post("/login", data={"csrf":token, "username":"studio-writer", "password":"long-test-password"}).status_code, 302)
+        self.assertEqual(outsider.get("/api/state").status_code, 200)
+
+    def test_rotating_session_secret_invalidates_existing_login(self):
+        self.assertEqual(self.client.get("/api/state").status_code, 200)
+        self.app.config["SECRET_KEY"] = "a-different-session-secret-with-32-characters"
+        self.assertEqual(self.client.get("/api/state").status_code, 401)
+        self.login()
+        self.assertEqual(self.client.get("/api/state").status_code, 200)
 
     def test_drafts_never_leak_into_public_routes(self):
         article = self.create(title="Private recovery experiment")
