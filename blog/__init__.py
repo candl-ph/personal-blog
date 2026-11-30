@@ -21,10 +21,20 @@ from .editorial import (Conflict, Invalid, MARKDOWN, approve, create_article, fi
                         overlap, publish, schedule_at, sources, text, validate_article, web_url)
 
 
+def runtime_secret(name):
+    path = os.environ.get(name + "_FILE")
+    if path:
+        try:
+            return Path(path).read_text().strip()
+        except OSError:
+            raise RuntimeError(f"Cannot read the configured {name}_FILE.") from None
+    return os.environ.get(name)
+
+
 def create_app(config=None):
     app = Flask(__name__)
     app.config.update(
-        SECRET_KEY=os.environ.get("APP_SECRET"), ADMIN_PASSWORD_HASH=os.environ.get("ADMIN_PASSWORD_HASH"),
+        SECRET_KEY=runtime_secret("APP_SECRET"), ADMIN_PASSWORD_HASH=runtime_secret("ADMIN_PASSWORD_HASH"),
         DATABASE=os.environ.get("DATABASE_PATH", "var/blog.sqlite3"), SITE_URL=os.environ.get("SITE_URL", "http://localhost:8080").rstrip("/"),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "true").lower() == "true",

@@ -1,43 +1,77 @@
-name: Validate blog
+name: Validate and deploy blog
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy this explicitly selected revision after all checks pass
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: personal-blog-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  container:
+    name: Image and backend checks
+    runs-on:
+      group: public-builds
+      labels:
+        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements.lock
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: python -m pip install -r requirements.lock
-      - run: python -m pip check
-      - run: python -m unittest discover -s tests -v
-      - run: npm ci
-      - run: npm run check:js
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - name: Build the exact revision
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label org.opencontainers.image.source=https://github.com/candl-ph/personal-blog \
+            -t "personal-blog:$GITHUB_SHA" .
+      - name: Backend integration and security tests
+        run: |
+          bash -n scripts/deploy.sh scripts/browser-ci.sh
+          docker run --rm --read-only --tmpfs /tmp:exec \
+            -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" "personal-blog:$GITHUB_SHA" \
+            python -m unittest discover -s tests -v
+  checks:
+    name: Desktop and mobile browser checks
+    needs: container
+    runs-on:
+      group: public-builds
+      labels:
+        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Browser integration on the checked image
+        env:
+          BLOG_IMAGE: personal-blog:${{ github.sha }}
+        run: bash scripts/browser-ci.sh
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: browser-failure-details
           path: test-results/
-  container:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+          retention-days: 3
+  deploy:
+    name: Deploy homelab port 9106
+    needs: [container, checks]
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy)
+    runs-on:
+      group: public-builds
+      labels:
+        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+    concurrency:
+      group: personal-blog-production-9106
+      cancel-in-progress: false
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t personal-blog:ci .
-      - name: Exercise the image without publishing it
-        run: |
-          docker run --rm personal-blog:ci python -c "from blog import create_app; from werkzeug.security import generate_password_hash; app=create_app({'SECRET_KEY':'test-only-secret-at-least-32-characters','ADMIN_PASSWORD_HASH':generate_password_hash('test-password'),'DATABASE':'/tmp/smoke.sqlite3','TESTING':True}); client=app.test_client(); assert client.get('/health').status_code==200; assert client.get('/').status_code==200; assert client.get('/api/state').status_code==401"
+      - name: Deploy the validated image and verify live behavior
+        env:
+          BLOG_IMAGE: personal-blog:${{ github.sha }}
+        run: bash scripts/deploy.sh

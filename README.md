@@ -134,4 +134,49 @@ docker build -t personal-blog:local .
 
 Browser tests start a disposable fixture database on port 8787 and cover public reading/search plus writing, previewing, approving, publishing, and private revisions on desktop and mobile. They also exercise all studio views and check page overflow and JavaScript errors. Backend tests cover authentication/CSRF, rate limiting, safe rendering, approval/scheduling, archive privacy, concurrency, feed safety, citations, queue ownership, retries, and generation that never overwrites human work.
 
-GitHub Actions runs backend checks, desktop/mobile browser tests, and a container build/smoke check on pull requests and `main`. There is **no automatic production deployment** in this repository. A passing PR, merge, deployment, live domain health, and authenticated AI generation are separate delivery states.
+GitHub Actions runs image/backend checks and desktop/mobile browser tests on the `candl-ph` **public-builds** group. Every job requires `[self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]`, so jobs use the two Candl public runners on homelab1 rather than a Mac runner or a GitHub-hosted runner. The repository must be allowed in that runner group. If these hosts are re-registered, retain their `homelab1` custom label.
+
+The production image runs the backend tests on Python 3.13. Browser validation runs in the matching Playwright image against a disposable fixture container on a randomly allocated loopback port. Checkouts are mounted at their actual host-visible path, and the browser process uses the runner's UID/GID so subsequent jobs can clean up normally. The application images are tagged and labelled with the full validated commit SHA; both runners share homelab1's Docker daemon, so jobs can use that exact image without a registry.
+
+## Homelab production deployment (9106)
+
+The production configuration is **separate from the local `.env`/bind-mount setup** above. `compose.production.yaml` runs the journal and publisher on homelab1 at **http://192.168.1.99:9106**, bound only to that LAN address. Ports 9101–9105 are assigned to other apps (including the bstclips reservation on 9104); 9110 is already assigned to StreamKeep.
+
+The workflow deploys **after both validation jobs succeed** on pushes to `main`. Pull requests never deploy. An authorized maintainer can explicitly select a revision and deploy it using the existing CI workflow's manual trigger:
+
+```sh
+gh workflow run ci.yml --repo candl-ph/personal-blog --ref <reviewed-branch-or-tag> -f deploy=true
+```
+
+The manual path permits the initial deployment before merging the deployment configuration PR. It does not merge that PR or bypass any tests. Production deployments share a concurrency group and are not canceled midway by a newer run.
+
+`scripts/deploy.sh` refuses images whose commit label differs from their full-SHA tag. It checks the port on the first deployment, preserves runtime secrets, makes an online database backup before subsequent updates, starts both services, verifies the running image ID, checks the publisher heartbeat, and tests the public health/page plus the private studio/login boundary. A failed update attempts to restart the previous image without restoring or deleting user data. Review the saved backup separately before any database rollback.
+
+Persistent, explicitly named Docker volumes survive runner cleanup and Compose recreation:
+
+| Volume | Contents |
+| --- | --- |
+| `personal-blog-data` | SQLite database, WAL files, and pre-update backups |
+| `personal-blog-config` | Session secret, admin password hash, and the initial admin password |
+
+The first deployment creates random credentials inside the configuration volume with mode 600 under UID 10001. No secret values are logged, stored in Git, or passed as workflow arguments. Application configuration accepts `APP_SECRET_FILE` and `ADMIN_PASSWORD_HASH_FILE` to read those files. Subsequent deployments preserve them. Do not run `docker compose down --volumes` on production.
+
+**Get the initial studio password locally on homelab1** (this command intentionally displays it only in your terminal):
+
+```sh
+docker exec personal-blog-web-1 cat /run/blog-config/initial-admin-password
+```
+
+Sign in at **http://192.168.1.99:9106/studio**. For password rotation, replace `admin-password-hash` and `app-secret` securely inside the config volume, remove the obsolete `initial-admin-password` file, and recreate both services. The bootstrap never overwrites existing credentials; the HTTP verifier skips its initial-password login probe after that password is removed/rotated, while still checking public health and anonymous access protection.
+
+For local operations from a checkout of the deployed revision, set `BLOG_IMAGE=personal-blog:<full-deployed-SHA>` before using `docker compose -f compose.production.yaml ...`. For a consistent production backup:
+
+```sh
+docker exec personal-blog-web-1 python -m blog backup --output /app/var/backups/manual-2026-11-30.sqlite3
+```
+
+Copy backups and separately encrypted configuration-volume backups off-host. Restore requires stopping both services and every additional worker, retaining the existing data volume, replacing the database from a verified online backup, and handling its old WAL/SHM files as described above. Never delete a volume to roll back an application image.
+
+AI generation is still disabled in production. This deploy runs the scheduled-post publisher, which reports a database heartbeat every 30 seconds. Provider authentication and trusted feeds are a separate setup step. To expose a public HTTPS domain later, set the production `BLOG_SITE_URL`, `BLOG_COOKIE_SECURE=true`, and reverse-proxy configuration together; the initial LAN address deliberately uses HTTP without Secure-only cookies.
+
+A passing PR, merge, deployment workflow success, live domain health, and authenticated AI generation remain separate delivery states.

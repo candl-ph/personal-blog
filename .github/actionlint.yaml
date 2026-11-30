@@ -1,0 +1,2 @@
+self-hosted-runner:
+  labels: [docker, homelab, public-builds, homelab1]

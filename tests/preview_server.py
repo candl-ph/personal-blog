@@ -1,5 +1,6 @@
 """Disposable fixture server for browser tests. Never uses the real blog database."""
 import sys
+import os
 import tempfile
 from pathlib import Path
 
@@ -20,4 +21,4 @@ with connect(app.config["DATABASE"]) as db:
     create_article(db, {"title":"Small tools, fewer repeated steps", "summary":"An idea for turning everyday friction into something useful.", "body":"An unfinished personal note. This fixture stays private until approved and published.", "author":"Chris Tiquis", "niche_id":1})
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1",port=8787,debug=False)
+    app.run(host=os.environ.get("BROWSER_HOST", "127.0.0.1"),port=8787,debug=False)
