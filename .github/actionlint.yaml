@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [docker, homelab, public-builds, homelab1]
+  labels: [docker, homelab, public-builds, homelab1, deploy-homelab1]

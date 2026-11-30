@@ -22,9 +22,8 @@ jobs:
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
       (github.event_name == 'workflow_dispatch' && inputs.deploy)
     runs-on:
-      group: public-builds
-      labels:
-        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+      group: Default
+      labels: [self-hosted, Linux, X64, docker, deploy-homelab1]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
