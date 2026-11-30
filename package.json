@@ -1,0 +1,11 @@
+{
+  "name": "personal-blog-browser-checks",
+  "private": true,
+  "scripts": {
+    "test:browser": "playwright test",
+    "check:js": "node --check blog/static/studio.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block head %}<link rel="canonical" href="{{ site_url }}/">{% endblock %}
+{% block body %}
+<div class="public-shell">
+  <header class="public-header"><a class="brand" href="/"><span class="brand-mark">f.</span><span>{{ site.title }}</span></a><nav aria-label="Main"><a href="#journal">Journal</a><a href="#about">About</a><a href="/feed.xml">RSS</a></nav></header>
+  <main id="main">
+    <section class="hero"><div><span class="eyebrow"><span class="small-line"></span>A personal journal of useful discoveries</span><h1>Things built.<br><em>Lessons kept.</em></h1><p>{{ site.description }}</p><a class="text-link" href="#journal">Explore the journal</a></div><aside class="hero-note"><span class="note-label">FROM THE DESK OF</span><strong>{{ site.author }}</strong><p>Work in progress.<br>Ideas put into practice.<br>Notes worth coming back to.</p><div class="note-bottom">Curiosity, documented.<span class="asterisk" aria-hidden="true">✳</span></div></aside></section>
+    <section id="journal" class="journal"><div class="section-heading"><div><span class="eyebrow">THE JOURNAL</span><h2>Latest fieldnotes</h2></div><span class="muted">{{ posts|length }} {{ 'article' if posts|length == 1 else 'articles' }}</span></div>
+      <form class="search-form" method="get" role="search"><label class="sr-only" for="search">Search articles</label><input id="search" name="q" value="{{ query }}" placeholder="Find a thought, a tool, a lesson…" type="search"><label class="sr-only" for="category">Category</label><select id="category" name="niche"><option value="">All topics</option>{% for item in categories %}<option {% if category == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select><button class="button secondary">Search</button></form>
+      {% if posts %}<div class="post-grid">{% for post in posts %}<article class="post-card"><div class="card-art art-{{ loop.index0 % 3 }}" aria-hidden="true"><span>{{ post.niche[:1] }}</span><i></i></div><div class="post-meta"><span>{{ post.niche }}</span><time datetime="{{ post.published_at }}">{{ post.published_at[:10] }}</time></div><h3><a href="/articles/{{ post.slug }}">{{ post.title }}</a></h3><p>{{ post.summary }}</p><div class="card-footer">{{ post.author }}<span>{{ [1, (post.body.split()|length / 200)|round(0, 'ceil')|int]|max }} min read</span></div></article>{% endfor %}</div>
+      {% else %}<div class="empty-journal"><span class="empty-icon" aria-hidden="true">✎</span><h3>{{ 'No matching fieldnotes' if query or category else 'A new chapter starts here.' }}</h3><p>{{ 'Try another phrase or browse all topics.' if query or category else 'The first fieldnote is still taking shape. Come back for practical discoveries and lessons from the work.' }}</p>{% if query or category %}<a href="/#journal" class="text-link">Browse all articles</a>{% endif %}</div>{% endif %}
+    </section>
+    <section id="about" class="about-strip"><span class="eyebrow">BEHIND THE NOTES</span><div><h2>A place to think out loud.</h2><p>{{ site.about }}</p></div><span class="about-initial" aria-hidden="true">{{ site.author[:1] }}</span></section>
+  </main>
+  <footer class="public-footer"><span>{{ site.title }} <span class="muted">/ An independent publication</span></span><div><a href="/feed.xml">Subscribe via RSS</a><a href="/studio">Writing studio</a></div></footer>
+</div>
+{% endblock %}

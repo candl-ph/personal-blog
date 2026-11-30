@@ -1,0 +1,41 @@
+services:
+  web:
+    build: .
+    image: personal-blog:local
+    user: "${BLOG_UID:-10001}:${BLOG_GID:-10001}"
+    env_file: .env
+    environment:
+      DATABASE_PATH: /app/var/blog.sqlite3
+    ports:
+      - "127.0.0.1:${BLOG_PORT:-8080}:8080"
+    volumes:
+      - ${BLOG_DATA_DIR:-./var}:/app/var
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+  publisher:
+    build: .
+    image: personal-blog:local
+    user: "${BLOG_UID:-10001}:${BLOG_GID:-10001}"
+    env_file: .env
+    environment:
+      DATABASE_PATH: /app/var/blog.sqlite3
+      AI_PROVIDER: disabled
+    command: ["python", "-m", "blog", "worker"]
+    healthcheck:
+      disable: true
+    volumes:
+      - ${BLOG_DATA_DIR:-./var}:/app/var
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

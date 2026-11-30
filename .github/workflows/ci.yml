@@ -1,0 +1,43 @@
+name: Validate blog
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: python -m pip install -r requirements.lock
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -v
+      - run: npm ci
+      - run: npm run check:js
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure-details
+          path: test-results/
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t personal-blog:ci .
+      - name: Exercise the image without publishing it
+        run: |
+          docker run --rm personal-blog:ci python -c "from blog import create_app; from werkzeug.security import generate_password_hash; app=create_app({'SECRET_KEY':'test-only-secret-at-least-32-characters','ADMIN_PASSWORD_HASH':generate_password_hash('test-password'),'DATABASE':'/tmp/smoke.sqlite3','TESTING':True}); client=app.test_client(); assert client.get('/health').status_code==200; assert client.get('/').status_code==200; assert client.get('/api/state').status_code==401"
