@@ -242,8 +242,17 @@ class BlogTest(unittest.TestCase):
         return {"title":"A checklist before a format upgrade", "summary":"Planning a recovery exercise.", "body":BODY+" Read the [release notes](https://example.com/release).", "sources":[{"url":"https://example.com/release"}]}
 
     def test_generated_draft_needs_human_contribution(self):
-        self.configure_feed(); queue_scheduled(self.path)
-        result = process_one(self.path,"codex",agent=self.generated,fetcher=lambda _:RSS)
+        chosen = {"name":"Software development", "audience":"Beginners exploring the topic",
+                  "feeds":["https://example.com/feed.xml"], "enabled":True}
+        response = self.request("/api/niches/1", chosen, "PUT")
+        self.assertEqual(response.status_code, 200)
+        queue_scheduled(self.path)
+        def generate_for_audience(prompt, provider):
+            context = json.loads(prompt.rsplit("\n", 1)[1])
+            self.assertEqual(context["niche"]["name"], chosen["name"])
+            self.assertEqual(context["niche"]["audience"], chosen["audience"])
+            return self.generated(prompt, provider)
+        result = process_one(self.path,"codex",agent=generate_for_audience,fetcher=lambda _:RSS)
         self.assertEqual(result["status"],"done")
         article = self.client.get("/api/state").json["articles"][0]
         self.assertEqual(article["status"],"review")
