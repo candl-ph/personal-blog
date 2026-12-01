@@ -14,7 +14,7 @@ jobs:
     runs-on:
       group: public-builds
       labels:
-        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+        [self-hosted, Linux, X64, docker, public-builds]
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
     runs-on:
       group: public-builds
       labels:
-        [self-hosted, Linux, X64, docker, homelab, public-builds, homelab1]
+        [self-hosted, Linux, X64, docker, public-builds]
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
