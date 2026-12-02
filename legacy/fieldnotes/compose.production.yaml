@@ -1,0 +1,54 @@
+name: personal-blog
+services:
+  web:
+    image: ${BLOG_IMAGE:?Set BLOG_IMAGE to the validated commit image}
+    environment: &runtime
+      APP_SECRET_FILE: /run/blog-config/app-secret
+      ADMIN_PASSWORD_HASH_FILE: /run/blog-config/admin-password-hash
+      ADMIN_USERNAME: ${BLOG_ADMIN_USERNAME:-bst}
+      DATABASE_PATH: /app/var/blog.sqlite3
+      SITE_URL: ${BLOG_SITE_URL:-http://192.168.1.99:9106}
+      COOKIE_SECURE: ${BLOG_COOKIE_SECURE:-false}
+      AI_PROVIDER: disabled
+    ports:
+      - "${BLOG_BIND_ADDRESS:-0.0.0.0}:${BLOG_PORT:-9106}:8080"
+    volumes: &volumes
+      - blog-data:/app/var
+      - blog-config:/run/blog-config:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  publisher:
+    image: ${BLOG_IMAGE:?Set BLOG_IMAGE to the validated commit image}
+    environment: *runtime
+    command: [python, -m, blog, worker]
+    volumes: *volumes
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,sqlite3; from datetime import datetime,timezone;
+          db=sqlite3.connect(os.environ["DATABASE_PATH"]);
+          row=db.execute("SELECT last_seen FROM worker_heartbeats WHERE kind='disabled'").fetchone();
+          db.close();
+          assert row and (datetime.now(timezone.utc)-datetime.fromisoformat(row[0])).total_seconds()<120
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+volumes:
+  blog-data:
+    name: personal-blog-data
+    external: true
+  blog-config:
+    name: personal-blog-config
+    external: true

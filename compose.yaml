@@ -1,41 +1,47 @@
+name: personal-blog
 services:
-  web:
-    build: .
-    image: personal-blog:local
-    user: "${BLOG_UID:-10001}:${BLOG_GID:-10001}"
-    env_file: .env
+  db:
+    image: mysql:8.0
     environment:
-      DATABASE_PATH: /app/var/blog.sqlite3
-    ports:
-      - "127.0.0.1:${BLOG_PORT:-8080}:8080"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ghost}
+      MYSQL_USER: ${MYSQL_USER:-ghost}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
     volumes:
-      - ${BLOG_DATA_DIR:-./var}:/app/var
-    restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-  publisher:
-    build: .
-    image: personal-blog:local
-    user: "${BLOG_UID:-10001}:${BLOG_GID:-10001}"
-    env_file: .env
-    environment:
-      DATABASE_PATH: /app/var/blog.sqlite3
-      AI_PROVIDER: disabled
-    command: ["python", "-m", "blog", "worker"]
+      - ghost-mysql:/var/lib/mysql
     healthcheck:
-      disable: true
-    volumes:
-      - ${BLOG_DATA_DIR:-./var}:/app/var
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
     restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
+  ghost:
+    image: ghost:6-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BLOG_BIND_ADDRESS:-127.0.0.1}:${BLOG_PORT:-2368}:2368"
+    environment:
+      NODE_ENV: production
+      url: ${GHOST_URL:-http://localhost:2368}
+      database__client: mysql
+      database__connection__host: db
+      database__connection__user: ${MYSQL_USER:-ghost}
+      database__connection__password: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      database__connection__database: ${MYSQL_DATABASE:-ghost}
+    volumes:
+      - ghost-content:/var/lib/ghost/content
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('http').get('http://127.0.0.1:2368/ghost/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+volumes:
+  ghost-mysql:
+  ghost-content:
