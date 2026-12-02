@@ -24,12 +24,12 @@ jobs:
     runs-on:
       group: public-builds
       labels: [self-hosted, Linux, X64, docker, public-builds, homelab1]
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - name: Deploy the validated image and verify live behavior
+      - name: Deploy Ghost and verify the admin setup URL
         env:
-          BLOG_IMAGE: personal-blog:${{ github.event.workflow_run.head_sha || github.sha }}
+          GHOST_URL: https://blog.christiquis.pw
         run: bash scripts/deploy.sh

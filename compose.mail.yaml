@@ -1,0 +1,11 @@
+# Optional overlay. Used when MAIL_HOST is set (local .env or deploy env).
+services:
+  ghost:
+    environment:
+      mail__transport: ${MAIL_TRANSPORT:-SMTP}
+      mail__options__host: ${MAIL_HOST:?Set MAIL_HOST}
+      mail__options__port: ${MAIL_PORT:-587}
+      mail__options__secure: ${MAIL_SECURE:-false}
+      mail__options__auth__user: ${MAIL_USER:-}
+      mail__options__auth__pass: ${MAIL_PASS:-}
+      mail__from: ${MAIL_FROM:?Set MAIL_FROM}

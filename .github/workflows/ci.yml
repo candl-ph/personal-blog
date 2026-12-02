@@ -9,43 +9,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  container:
-    name: Image
+  validate:
+    name: Validate
     runs-on:
       group: public-builds
       labels:
         [self-hosted, Linux, X64, docker, public-builds]
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Build the exact revision
+      - name: Check compose, deploy script, and Hashnode importer
         run: |
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label org.opencontainers.image.source=https://github.com/candl-ph/personal-blog \
-            -t "personal-blog:$GITHUB_SHA" .
-      - name: Backend integration and security tests
-        run: |
-          bash -n scripts/deploy.sh scripts/browser-ci.sh
-          docker run --rm --read-only --tmpfs /tmp:exec \
-            -v "$GITHUB_WORKSPACE/tests:/app/tests:ro" "personal-blog:$GITHUB_SHA" \
-            python -m unittest discover -s tests -v
-  checks:
-    name: Checks
-    needs: container
-    runs-on:
-      group: public-builds
-      labels:
-        [self-hosted, Linux, X64, docker, public-builds]
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Browser integration on the checked image
-        env:
-          BLOG_IMAGE: personal-blog:${{ github.sha }}
-        run: bash scripts/browser-ci.sh
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-failure-details
-          path: test-results/
-          retention-days: 3
+          bash -n scripts/deploy.sh
+          MYSQL_ROOT_PASSWORD=ci MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
+          MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_ROOT_PASSWORD=ci MYSQL_PASSWORD=ci \
+            docker compose -f compose.production.yaml -f compose.mail.yaml config --quiet
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/app:ro" -w /app python:3.13-slim-bookworm \
+            bash -c 'pip install --no-cache-dir -r requirements.txt && PYTHONPATH=/app python -m unittest discover -s tests -v'
