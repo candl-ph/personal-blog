@@ -150,6 +150,12 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("ghost:6-alpine", compose)
         self.assertIn("https://blog.christiquis.pw", compose)
         self.assertIn("${BLOG_PORT:-9106}:2368", compose)
+        self.assertIn("start_period: 120s", compose)
+        self.assertIn("--protocol=tcp", compose)
+        self.assertIn("MYSQL_PWD", compose)
+        self.assertNotIn("p$$MYSQL_ROOT_PASSWORD", compose)
+        self.assertIn("--wait-timeout 360", deploy)
+        self.assertIn("logs --no-color --tail 150 db", deploy)
         self.assertNotIn("BLOG_IMAGE", deploy)
 
 
