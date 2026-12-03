@@ -43,6 +43,7 @@ CI on **public-builds** validates Compose and the importer. After a green `main`
 4. Stops leftover bundled `personal-blog-db-1` if present. The old volume `personal-blog-ghost-mysql` is **not** deleted.
 5. `docker compose -f compose.production.yaml up` for Ghost on the `shared-db` network.
 6. Checks `http://127.0.0.1:9106/ghost/` and `/`.
+7. On failure, stops Ghost (`restart=no`), reconnects Fieldnotes to `personal-blog_default`, publishes 9106, and requires `http://127.0.0.1:9106/` to return HTTP 200. If Fieldnotes does not come back, rollback fails loudly.
 
 Pull requests never deploy. Manual deploy of a reviewed revision:
 
