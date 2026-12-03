@@ -24,6 +24,11 @@ jobs:
           MYSQL_HOST=mysql MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
           MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_HOST=mysql MYSQL_PASSWORD=ci \
             docker compose -f compose.production.yaml -f compose.mail.yaml config --quiet
-          docker run --rm \
+          # --rm can hang on this runner after the process exits (job then hits
+          # timeout-minutes and Deploy is skipped because CI is cancelled).
+          # Leave container networking on so pip can reach PyPI.
+          docker rm -f personal-blog-ci >/dev/null 2>&1 || true
+          trap 'docker rm -f personal-blog-ci >/dev/null 2>&1 || true' EXIT
+          docker run --name personal-blog-ci --init \
             -v "$GITHUB_WORKSPACE:/app:ro" -w /app python:3.13-slim-bookworm \
             bash -c 'pip install --no-cache-dir -r requirements.txt && PYTHONPATH=/app python -m unittest discover -s tests -v'

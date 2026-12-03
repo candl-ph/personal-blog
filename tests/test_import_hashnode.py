@@ -185,6 +185,12 @@ class DeployGuardTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Ghost DB env file is missing", result.stderr)
 
+    def test_ci_does_not_use_docker_run_rm_or_network_none(self):
+        ci = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("docker run --name personal-blog-ci", ci)
+        self.assertNotIn("docker run --rm", ci)
+        self.assertNotIn("--network none", ci)
+
 
 if __name__ == "__main__":
     unittest.main()
