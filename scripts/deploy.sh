@@ -69,7 +69,9 @@ rollback() {
   echo 'Ghost deploy failed; attempting to restart Fieldnotes containers without deleting volumes.' >&2
   echo '--- personal-blog db logs ---' >&2
   "${compose[@]}" logs --no-color --tail 150 db >&2 || true
-  docker inspect --format '{{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' personal-blog-db-1 >&2 || true
+  echo '--- personal-blog ghost logs ---' >&2
+  "${compose[@]}" logs --no-color --tail 150 ghost >&2 || true
+  docker inspect --format '{{.Name}} {{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' personal-blog-db-1 personal-blog-ghost-1 >&2 || true
   if [[ -n "$fieldnotes_web" ]] || [[ -n "$fieldnotes_publisher" ]]; then
     docker start personal-blog-web-1 personal-blog-publisher-1 >/dev/null 2>&1 || true
   fi
@@ -78,13 +80,13 @@ rollback() {
 
 stop_fieldnotes
 trap rollback ERR
-"${compose[@]}" up -d --wait --wait-timeout 360
+"${compose[@]}" up -d --wait --wait-timeout 480
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
 ready=false
-for attempt in $(seq 1 30); do
+for attempt in $(seq 1 60); do
   if curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/ghost/"; then ready=true; break; fi
-  sleep 2
+  sleep 3
 done
 [[ "$ready" == true ]]
 curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/"

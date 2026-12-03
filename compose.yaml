@@ -49,9 +49,9 @@ services:
         - CMD-SHELL
         - node -e "require('http').get('http://127.0.0.1:2368/ghost/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
       interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 40s
+      timeout: 10s
+      retries: 18
+      start_period: 180s
     restart: unless-stopped
 volumes:
   ghost-mysql:
