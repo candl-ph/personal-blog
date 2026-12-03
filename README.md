@@ -41,9 +41,10 @@ CI on **public-builds** validates Compose and the importer. After a green `main`
 2. Loads `/home/bst/infra/personal-blog/ghost-db.env` (must exist and be readable by the Deploy runner user, typically mode 640). If the file is missing, prints `id` and parent-directory `ls` and exits unless `MYSQL_HOST` and `MYSQL_PASSWORD` are already in the runner environment.
 3. Stops Fieldnotes containers `personal-blog-web-1` and `personal-blog-publisher-1` if they still hold port 9106. It does **not** `docker volume rm` and does **not** `compose down --volumes`.
 4. Stops leftover bundled `personal-blog-db-1` if present. The old volume `personal-blog-ghost-mysql` is **not** deleted.
-5. `docker compose -f compose.production.yaml up` for Ghost on the `shared-db` network.
-6. Checks `http://127.0.0.1:9106/ghost/` and `/`.
-7. On failure, stops Ghost (`restart=no`), reconnects Fieldnotes to `personal-blog_default`, publishes 9106, and requires `http://127.0.0.1:9106/` to return HTTP 200. If Fieldnotes does not come back, rollback fails loudly.
+5. Releases leftover knex `migrations_lock` on the shared `ghost` database if a previous boot was killed mid-init.
+6. `docker compose -f compose.production.yaml up` for Ghost on the `shared-db` network (first-boot schema init can take several minutes).
+7. Checks `http://127.0.0.1:9106/ghost/` and `/`.
+8. On failure, stops Ghost (`restart=no`), reconnects Fieldnotes to `personal-blog_default`, publishes 9106, and requires `http://127.0.0.1:9106/` to return HTTP 200. If Fieldnotes does not come back, rollback fails loudly.
 
 Pull requests never deploy. Manual deploy of a reviewed revision:
 

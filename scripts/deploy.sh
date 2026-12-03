@@ -183,15 +183,42 @@ rollback() {
   exit "$result"
 }
 
+release_shared_migration_lock() {
+  echo 'Releasing leftover Ghost knex migration lock on the shared ghost database if one is held.'
+  set +e
+  if docker inspect mysql >/dev/null 2>&1; then
+    docker exec -e MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+      mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" --silent "$MYSQL_DATABASE" \
+      -e "UPDATE migrations_lock SET locked = 0;"
+    status=$?
+  else
+    docker rm -f personal-blog-unlock >/dev/null 2>&1
+    docker run --name personal-blog-unlock --network shared-db \
+      -e MYSQL_PWD="$MYSQL_PASSWORD" \
+      mysql:8.4 \
+      mysql --protocol=tcp -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" --silent "$MYSQL_DATABASE" \
+      -e "UPDATE migrations_lock SET locked = 0;"
+    status=$?
+    docker rm -f personal-blog-unlock >/dev/null 2>&1
+  fi
+  set -e
+  if [[ "$status" -eq 0 ]]; then
+    echo 'Released leftover Ghost knex migration lock if one was held.'
+  else
+    echo 'No migrations_lock table yet, or unlock skipped.'
+  fi
+}
+
 stop_fieldnotes
 stop_bundled_db
 trap rollback ERR
-# Shared ghost database is fresh; knex migrations_lock is not expected.
-"${compose[@]}" up -d --wait --wait-timeout 480
+# A previous Deploy that killed Ghost mid-init leaves knex migrations_lock held.
+release_shared_migration_lock
+"${compose[@]}" up -d --wait --wait-timeout 900
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
 ready=false
-for attempt in $(seq 1 60); do
+for attempt in $(seq 1 90); do
   if curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/ghost/"; then ready=true; break; fi
   sleep 3
 done

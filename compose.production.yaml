@@ -24,8 +24,8 @@ services:
         - node -e "require('http').get('http://127.0.0.1:2368/ghost/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
       interval: 10s
       timeout: 10s
-      retries: 18
-      start_period: 180s
+      retries: 24
+      start_period: 600s
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
 volumes:
