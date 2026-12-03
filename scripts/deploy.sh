@@ -80,6 +80,19 @@ rollback() {
 
 stop_fieldnotes
 trap rollback ERR
+"${compose[@]}" up -d db --wait --wait-timeout 360
+# A previous Deploy that killed Ghost mid-boot leaves knex migrations_lock held.
+# Ghost is not running yet, so releasing it is safe.
+set +e
+"${compose[@]}" exec -T db mysql --protocol=tcp -h127.0.0.1 -uroot --silent "${MYSQL_DATABASE}" \
+  -e "UPDATE migrations_lock SET locked = 0;"
+unlock_status=$?
+set -e
+if [[ "$unlock_status" -eq 0 ]]; then
+  echo 'Released leftover Ghost knex migration lock if one was held.'
+else
+  echo 'No migrations_lock table yet (first Ghost boot) or unlock skipped.'
+fi
 "${compose[@]}" up -d --wait --wait-timeout 480
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
