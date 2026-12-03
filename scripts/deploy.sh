@@ -67,6 +67,9 @@ rollback() {
   result=$?
   trap - ERR
   echo 'Ghost deploy failed; attempting to restart Fieldnotes containers without deleting volumes.' >&2
+  echo '--- personal-blog db logs ---' >&2
+  "${compose[@]}" logs --no-color --tail 150 db >&2 || true
+  docker inspect --format '{{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' personal-blog-db-1 >&2 || true
   if [[ -n "$fieldnotes_web" ]] || [[ -n "$fieldnotes_publisher" ]]; then
     docker start personal-blog-web-1 personal-blog-publisher-1 >/dev/null 2>&1 || true
   fi
@@ -75,7 +78,7 @@ rollback() {
 
 stop_fieldnotes
 trap rollback ERR
-"${compose[@]}" up -d --wait --wait-timeout 240
+"${compose[@]}" up -d --wait --wait-timeout 360
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
 ready=false
