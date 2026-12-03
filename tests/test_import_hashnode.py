@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -150,17 +152,38 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("ghost:6-alpine", compose)
         self.assertIn("https://blog.christiquis.pw", compose)
         self.assertIn("${BLOG_PORT:-9106}:2368", compose)
-        self.assertIn("start_period: 120s", compose)
         self.assertIn("start_period: 180s", compose)
-        self.assertIn("--protocol=tcp", compose)
-        self.assertIn("MYSQL_PWD", compose)
-        self.assertNotIn("p$$MYSQL_ROOT_PASSWORD", compose)
+        self.assertIn("shared-db", compose)
+        self.assertIn("database__connection__host: ${MYSQL_HOST:?Set MYSQL_HOST}", compose)
+        self.assertIn("database__connection__port: ${MYSQL_PORT:-3306}", compose)
+        self.assertNotIn("image: mysql:", compose)
+        self.assertNotIn("ghost-mysql", compose)
+        self.assertNotIn("personal-blog-ghost-mysql", compose)
+        self.assertIn("/home/bst/infra/personal-blog/ghost-db.env", deploy)
+        self.assertIn("Ghost DB env file is missing", deploy)
+        self.assertIn("Keeping unused bundled MySQL volume personal-blog-ghost-mysql", deploy)
+        self.assertIn("stop_bundled_db", deploy)
+        self.assertNotIn("up -d db --wait", deploy)
         self.assertIn("--wait-timeout 480", deploy)
-        self.assertIn("up -d db --wait", deploy)
-        self.assertIn("UPDATE migrations_lock SET locked = 0", deploy)
-        self.assertIn("logs --no-color --tail 150 db", deploy)
         self.assertIn("logs --no-color --tail 150 ghost", deploy)
         self.assertNotIn("BLOG_IMAGE", deploy)
+
+    def test_deploy_script_fails_when_db_env_missing(self):
+        root = Path(__file__).resolve().parents[1]
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "GHOST_DB_ENV": str(root / "does-not-exist.env"),
+        }
+        result = subprocess.run(
+            ["bash", str(root / "scripts/deploy.sh")],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Ghost DB env file is missing", result.stderr)
 
 
 if __name__ == "__main__":

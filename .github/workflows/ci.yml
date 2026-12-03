@@ -21,8 +21,8 @@ jobs:
       - name: Check compose, deploy script, and Hashnode importer
         run: |
           bash -n scripts/deploy.sh
-          MYSQL_ROOT_PASSWORD=ci MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
-          MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_ROOT_PASSWORD=ci MYSQL_PASSWORD=ci \
+          MYSQL_HOST=mysql MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
+          MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_HOST=mysql MYSQL_PASSWORD=ci \
             docker compose -f compose.production.yaml -f compose.mail.yaml config --quiet
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/app:ro" -w /app python:3.13-slim-bookworm \
