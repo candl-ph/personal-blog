@@ -21,8 +21,8 @@ jobs:
       - name: Check compose, deploy script, and Hashnode importer
         run: |
           bash -n scripts/deploy.sh
-          MYSQL_HOST=mysql MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
-          MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_HOST=mysql MYSQL_PASSWORD=ci \
+          MYSQL_HOST=mysql MYSQL_PASSWORD=ci GHOST_BOOT_START_PERIOD=1200s docker compose -f compose.production.yaml config --quiet
+          MAIL_HOST=smtp.example.com MAIL_FROM=blog@christiquis.pw MYSQL_HOST=mysql MYSQL_PASSWORD=ci GHOST_BOOT_START_PERIOD=1200s \
             docker compose -f compose.production.yaml -f compose.mail.yaml config --quiet
           # --rm can hang on this runner after the process exits (job then hits
           # timeout-minutes and Deploy is skipped because CI is cancelled).

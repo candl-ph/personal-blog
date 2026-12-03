@@ -46,6 +46,9 @@ export GHOST_URL="${GHOST_URL:-https://blog.christiquis.pw}"
 export BLOG_BIND_ADDRESS="${BLOG_BIND_ADDRESS:-0.0.0.0}"
 export BLOG_PORT="${BLOG_PORT:-9106}"
 export GHOST_VERIFY_URL="${GHOST_VERIFY_URL:-http://127.0.0.1:${BLOG_PORT}}"
+# First-boot CREATE TABLE on a loaded homelab can take ~1–10s each.
+export GHOST_BOOT_TIMEOUT="${GHOST_BOOT_TIMEOUT:-1200}"
+export GHOST_BOOT_START_PERIOD="${GHOST_BOOT_START_PERIOD:-${GHOST_BOOT_TIMEOUT}s}"
 compose=(docker compose -f compose.production.yaml)
 if [[ -n "${MAIL_HOST:-}" ]]; then
   compose+=( -f compose.mail.yaml )
@@ -183,19 +186,120 @@ rollback() {
   exit "$result"
 }
 
+ghost_db_query() {
+  local sql=$1
+  if docker inspect mysql >/dev/null 2>&1; then
+    docker exec -e MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+      mysql --protocol=tcp -h127.0.0.1 -N --silent -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "$sql"
+  else
+    docker rm -f personal-blog-db-query >/dev/null 2>&1 || true
+    docker run --name personal-blog-db-query --network shared-db \
+      -e MYSQL_PWD="$MYSQL_PASSWORD" \
+      mysql:8.4 \
+      mysql --protocol=tcp -h"$MYSQL_HOST" -P"$MYSQL_PORT" -N --silent -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "$sql"
+    local st=$?
+    docker rm -f personal-blog-db-query >/dev/null 2>&1 || true
+    return "$st"
+  fi
+}
+
+trim_int() {
+  local v=$1
+  v=${v//$'\r'/}
+  v=${v//$'\n'/}
+  v=${v// /}
+  printf '%s' "${v:-0}"
+}
+
+refuse_half_initialized_ghost_db() {
+  echo "Checking shared MySQL database ${MYSQL_DATABASE} on ${MYSQL_HOST} before starting Ghost."
+  set +e
+  local n_tables has_lock has_mig has_redirects locked
+  n_tables=$(ghost_db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'")
+  local qst=$?
+  set -e
+  if [[ "$qst" -ne 0 ]]; then
+    echo "Could not query shared MySQL database ${MYSQL_DATABASE} on ${MYSQL_HOST}. Reset is not attempted." >&2
+    return 1
+  fi
+  n_tables=$(trim_int "$n_tables")
+  if [[ "$n_tables" -eq 0 ]]; then
+    echo 'Shared ghost database is empty; Ghost may run first-boot migrations.'
+    return 0
+  fi
+  set +e
+  has_lock=$(ghost_db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'migrations_lock'")
+  has_mig=$(ghost_db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'migrations'")
+  has_redirects=$(ghost_db_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'redirects'")
+  locked=0
+  has_lock=$(trim_int "$has_lock")
+  has_mig=$(trim_int "$has_mig")
+  has_redirects=$(trim_int "$has_redirects")
+  if [[ "$has_lock" -eq 1 ]]; then
+    locked=$(ghost_db_query "SELECT IFNULL(MAX(locked), 0) FROM migrations_lock")
+    locked=$(trim_int "$locked")
+  fi
+  set -e
+  local reason=""
+  if [[ "$locked" != "0" ]]; then
+    reason="knex migrations_lock is held (locked=${locked})"
+  elif [[ "$has_lock" -ne 1 || "$has_mig" -ne 1 ]]; then
+    reason="tables exist but knex migrations tables are missing"
+  elif [[ "$has_redirects" -ne 1 ]]; then
+    reason="tables exist but first-boot schema is incomplete (missing redirects)"
+  fi
+  if [[ -n "$reason" ]]; then
+    echo "Shared Ghost database '${MYSQL_DATABASE}' looks half-initialized: ${reason}." >&2
+    echo "Found ${n_tables} tables. Deploy will not start Ghost (Ghost would hit MigrationsAreLockedError or fail mid-schema)." >&2
+    echo "Reset the '${MYSQL_DATABASE}' database on shared MySQL, then re-run Deploy. This script will not DROP the database." >&2
+    return 1
+  fi
+  echo "Shared ghost database already has a finished schema (${n_tables} tables); starting Ghost."
+}
+
+wait_for_ghost_boot() {
+  local deadline=$((SECONDS + GHOST_BOOT_TIMEOUT))
+  local cid status exit_code oom logs
+  echo "Waiting up to ${GHOST_BOOT_TIMEOUT}s for Ghost first-boot (migrations may be slow on this host)."
+  while (( SECONDS < deadline )); do
+    cid=$("${compose[@]}" ps --quiet ghost || true)
+    if [[ -n "$cid" ]]; then
+      status=$(docker inspect -f '{{.State.Status}}' "$cid")
+      exit_code=$(docker inspect -f '{{.State.ExitCode}}' "$cid")
+      oom=$(docker inspect -f '{{.State.OOMKilled}}' "$cid")
+      if [[ "$oom" == "true" ]]; then
+        echo 'Ghost container was OOM-killed.' >&2
+        return 1
+      fi
+      if [[ "$status" == "exited" || "$status" == "dead" ]]; then
+        echo "Ghost container ${status} with exit code ${exit_code}." >&2
+        return 1
+      fi
+      if curl -fsS -o /dev/null --max-time 5 "${GHOST_VERIFY_URL%/}/ghost/"; then
+        echo 'Ghost admin URL is responding.'
+        return 0
+      fi
+      logs=$("${compose[@]}" logs --no-color --tail 40 ghost 2>/dev/null || true)
+      if echo "$logs" | grep -Eiq 'Creating table|requires initialisation|Running migration|Migrating'; then
+        echo "Ghost still migrating (elapsed ${SECONDS}s)..."
+      elif [[ "$status" == "running" || "$status" == "created" ]]; then
+        echo "Ghost container ${status} (elapsed ${SECONDS}s)..."
+      fi
+    fi
+    sleep 5
+  done
+  echo "Ghost did not become ready within ${GHOST_BOOT_TIMEOUT}s." >&2
+  return 1
+}
+
 stop_fieldnotes
 stop_bundled_db
 trap rollback ERR
-# Shared ghost database is fresh; knex migrations_lock is not expected.
-"${compose[@]}" up -d --wait --wait-timeout 480
+refuse_half_initialized_ghost_db
+"${compose[@]}" up -d
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
-ready=false
-for attempt in $(seq 1 60); do
-  if curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/ghost/"; then ready=true; break; fi
-  sleep 3
-done
-[[ "$ready" == true ]]
+wait_for_ghost_boot
 curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/"
 trap - ERR
 "${compose[@]}" ps

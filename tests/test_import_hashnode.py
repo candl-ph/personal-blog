@@ -152,7 +152,7 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("ghost:6-alpine", compose)
         self.assertIn("https://blog.christiquis.pw", compose)
         self.assertIn("${BLOG_PORT:-9106}:2368", compose)
-        self.assertIn("start_period: 180s", compose)
+        self.assertIn("start_period: ${GHOST_BOOT_START_PERIOD:-1200s}", compose)
         self.assertIn("shared-db", compose)
         self.assertIn("database__connection__host: ${MYSQL_HOST:?Set MYSQL_HOST}", compose)
         self.assertIn("database__connection__port: ${MYSQL_PORT:-3306}", compose)
@@ -170,9 +170,18 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("http://127.0.0.1:${BLOG_PORT}/", deploy)
         self.assertIn("docker update --restart=no", deploy)
         self.assertNotIn("up -d db --wait", deploy)
-        self.assertIn("--wait-timeout 480", deploy)
+        self.assertNotIn("--wait-timeout", deploy)
+        self.assertIn("GHOST_BOOT_TIMEOUT", deploy)
+        self.assertIn("refuse_half_initialized_ghost_db", deploy)
+        self.assertIn("wait_for_ghost_boot", deploy)
+        self.assertIn("half-initialized", deploy)
+        self.assertIn("Creating table", deploy)
+        self.assertNotIn("DROP DATABASE", deploy)
+        self.assertNotIn("DROP TABLE", deploy)
         self.assertIn("logs --no-color --tail 150 ghost", deploy)
         self.assertNotIn("BLOG_IMAGE", deploy)
+        ci_deploy = (root / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("timeout-minutes: 40", ci_deploy)
 
     def test_deploy_script_fails_when_db_env_missing(self):
         root = Path(__file__).resolve().parents[1]
