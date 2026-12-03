@@ -162,6 +162,11 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("logs --no-color --tail 150 ghost", deploy)
         self.assertNotIn("BLOG_IMAGE", deploy)
 
+    def test_ci_does_not_use_docker_run_rm(self):
+        ci = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("docker run --name personal-blog-ci", ci)
+        self.assertNotIn("docker run --rm", ci)
+
 
 if __name__ == "__main__":
     unittest.main()
