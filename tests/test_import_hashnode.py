@@ -156,6 +156,8 @@ class DeployGuardTest(unittest.TestCase):
         self.assertIn("MYSQL_PWD", compose)
         self.assertNotIn("p$$MYSQL_ROOT_PASSWORD", compose)
         self.assertIn("--wait-timeout 480", deploy)
+        self.assertIn("up -d db --wait", deploy)
+        self.assertIn("UPDATE migrations_lock SET locked = 0", deploy)
         self.assertIn("logs --no-color --tail 150 db", deploy)
         self.assertIn("logs --no-color --tail 150 ghost", deploy)
         self.assertNotIn("BLOG_IMAGE", deploy)
