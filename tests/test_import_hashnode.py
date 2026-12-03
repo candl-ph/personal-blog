@@ -160,7 +160,7 @@ class DeployGuardTest(unittest.TestCase):
         self.assertNotIn("ghost-mysql", compose)
         self.assertNotIn("personal-blog-ghost-mysql", compose)
         self.assertIn("/home/bst/infra/personal-blog/ghost-db.env", deploy)
-        self.assertIn("Ghost DB env file is missing", deploy)
+        self.assertIn("Ghost DB env file is missing or unreadable", deploy)
         self.assertIn("Keeping unused bundled MySQL volume personal-blog-ghost-mysql", deploy)
         self.assertIn("stop_bundled_db", deploy)
         self.assertNotIn("up -d db --wait", deploy)
@@ -183,7 +183,8 @@ class DeployGuardTest(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Ghost DB env file is missing", result.stderr)
+        self.assertIn("Ghost DB env file is missing or unreadable", result.stderr)
+        self.assertIn("uid=", result.stderr)
 
     def test_ci_does_not_use_docker_run_rm_or_network_none(self):
         ci = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(encoding="utf-8")

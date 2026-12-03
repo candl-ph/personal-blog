@@ -10,21 +10,32 @@ if [[ "${1:-}" == *"--volumes"* ]] || [[ "$*" == *"--volumes"* ]]; then
 fi
 
 GHOST_DB_ENV="${GHOST_DB_ENV:-/home/bst/infra/personal-blog/ghost-db.env}"
-if [[ ! -e "$GHOST_DB_ENV" ]]; then
-  echo "Ghost DB env file is missing: $GHOST_DB_ENV" >&2
-  echo 'Expected MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD.' >&2
-  exit 1
+if [[ -f "$GHOST_DB_ENV" && -r "$GHOST_DB_ENV" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$GHOST_DB_ENV"
+  set +a
+else
+  echo "Ghost DB env file is missing or unreadable: $GHOST_DB_ENV" >&2
+  echo "uid=$(id -u) user=$(id -un) groups=$(id -Gn)" >&2
+  dir=$GHOST_DB_ENV
+  for _ in 1 2 3; do
+    dir=$(dirname "$dir")
+    ls -ld "$dir" >&2 || echo "cannot list $dir" >&2
+  done
+  if [[ -e "$GHOST_DB_ENV" ]]; then
+    ls -l "$GHOST_DB_ENV" >&2 || echo "exists but cannot stat $GHOST_DB_ENV" >&2
+  else
+    echo "path does not exist, or a parent directory is not searchable by this user" >&2
+  fi
+  if [[ -z "${MYSQL_HOST:-}" || -z "${MYSQL_PASSWORD:-}" ]]; then
+    echo 'Expected MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD in that file (mode 640, readable by the Deploy runner) or already exported in the runner environment.' >&2
+    exit 1
+  fi
+  echo 'Using MYSQL_* from the process environment because the env file could not be read.' >&2
 fi
-if [[ ! -f "$GHOST_DB_ENV" || ! -r "$GHOST_DB_ENV" ]]; then
-  echo "Ghost DB env file is not a readable regular file: $GHOST_DB_ENV" >&2
-  exit 1
-fi
-set -a
-# shellcheck disable=SC1090
-source "$GHOST_DB_ENV"
-set +a
-: "${MYSQL_HOST:?MYSQL_HOST must be set in $GHOST_DB_ENV}"
-: "${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in $GHOST_DB_ENV}"
+: "${MYSQL_HOST:?MYSQL_HOST must be set in $GHOST_DB_ENV or the runner environment}"
+: "${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in $GHOST_DB_ENV or the runner environment}"
 export MYSQL_HOST
 export MYSQL_PORT="${MYSQL_PORT:-3306}"
 export MYSQL_DATABASE="${MYSQL_DATABASE:-ghost}"
