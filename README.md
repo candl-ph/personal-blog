@@ -6,10 +6,9 @@ The previous Flask CMS (**Fieldnotes**) lives in [`legacy/fieldnotes/`](legacy/f
 
 ## Stack
 
-- Official `ghost:6-alpine` (current Ghost 6 stable line) and `mysql:8.0`
+- Official `ghost:6-alpine` (current Ghost 6 stable line)
+- Production MySQL: shared instance on Docker network `shared-db` (host `mysql`, port 3306, database `ghost`). Credentials come from `/home/bst/infra/personal-blog/ghost-db.env` on homelab1 — not from git.
 - Ghost content: Docker volume `personal-blog-ghost-content`
-- MySQL data: Docker volume `personal-blog-ghost-mysql`
-- MySQL passwords: Docker volume `personal-blog-ghost-secrets` (created on first deploy) or env vars
 - Public URL used by Ghost: `https://blog.christiquis.pw`
 - Public post URLs: `https://blog.christiquis.pw/{slug}/`
 
@@ -39,10 +38,11 @@ Production deploy enables the same overlay automatically when `MAIL_HOST` is pre
 CI on **public-builds** validates Compose and the importer. After a green `main` build, **Deploy** runs on the homelab1-labelled public-builds runner (`scripts/deploy.sh`):
 
 1. Refuses `--volumes` and prints that Fieldnotes volumes are kept.
-2. Stops Fieldnotes containers `personal-blog-web-1` and `personal-blog-publisher-1` if they still hold port 9106. It does **not** `docker volume rm` and does **not** `compose down --volumes`.
-3. Creates/reuses MySQL passwords in `personal-blog-ghost-secrets` when `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` are unset.
-4. `docker compose -f compose.production.yaml up` for Ghost + MySQL.
-5. Checks `http://127.0.0.1:9106/ghost/` and `/`.
+2. Exits with a clear error if `/home/bst/infra/personal-blog/ghost-db.env` is missing or unreadable.
+3. Stops Fieldnotes containers `personal-blog-web-1` and `personal-blog-publisher-1` if they still hold port 9106. It does **not** `docker volume rm` and does **not** `compose down --volumes`.
+4. Stops leftover bundled `personal-blog-db-1` if present. The old volume `personal-blog-ghost-mysql` is **not** deleted.
+5. `docker compose -f compose.production.yaml up` for Ghost on the `shared-db` network.
+6. Checks `http://127.0.0.1:9106/ghost/` and `/`.
 
 Pull requests never deploy. Manual deploy of a reviewed revision:
 
@@ -125,20 +125,15 @@ Always send `"status": "draft"` unless a human has asked to publish. List existi
 
 ## Backups
 
-| Volume | What it is |
+| Volume / data | What it is |
 | --- | --- |
-| `personal-blog-ghost-mysql` | Ghost MySQL 8 data |
-| `personal-blog-ghost-content` | Images, themes, settings |
-| `personal-blog-ghost-secrets` | Generated DB passwords |
+| Shared MySQL `ghost` database | Posts, members, settings (homelab1 `shared-db` network) |
+| `personal-blog-ghost-content` | Images, themes, settings files |
+| `personal-blog-ghost-mysql` | **Unused leftover** from the bundled MySQL; keep as backup, do not `volume rm` |
 | `personal-blog-data` | **Fieldnotes SQLite (backup, unused by Ghost)** |
 | `personal-blog-config` | **Fieldnotes app secrets (backup)** |
 
-Copy Ghost volumes and a `mysqldump` off-host. Example dump from the running db service (after deploy):
-
-```sh
-docker compose -f compose.production.yaml exec db \
-  sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" ghost' > ghost-"$(date -u +%Y%m%d).sql"
-```
+Copy Ghost content volumes and a `mysqldump` of the shared `ghost` database off-host. Dump from a client on `shared-db` using the `ghost` user (that user can only see the `ghost` database).
 
 Ghost Admin → **Settings → Labs → Export** is a content-only JSON export, useful but not a full disaster-recovery image.
 
@@ -146,7 +141,7 @@ Ghost Admin → **Settings → Labs → Export** is a content-only JSON export, 
 
 ```sh
 bash -n scripts/deploy.sh
-MYSQL_ROOT_PASSWORD=ci MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
+MYSQL_HOST=mysql MYSQL_PASSWORD=ci docker compose -f compose.production.yaml config --quiet
 python3 -m pip install -r requirements.txt
 python3 -m unittest discover -s tests -v
 ```

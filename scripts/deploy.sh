@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Deploy Ghost+MySQL on homelab1. Never delete Fieldnotes SQLite volumes.
+# Deploy Ghost on homelab1 using shared MySQL. Never delete Fieldnotes or
+# leftover bundled-MySQL volumes.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,11 +9,31 @@ if [[ "${1:-}" == *"--volumes"* ]] || [[ "$*" == *"--volumes"* ]]; then
   exit 1
 fi
 
+GHOST_DB_ENV="${GHOST_DB_ENV:-/home/bst/infra/personal-blog/ghost-db.env}"
+if [[ ! -e "$GHOST_DB_ENV" ]]; then
+  echo "Ghost DB env file is missing: $GHOST_DB_ENV" >&2
+  echo 'Expected MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD.' >&2
+  exit 1
+fi
+if [[ ! -f "$GHOST_DB_ENV" || ! -r "$GHOST_DB_ENV" ]]; then
+  echo "Ghost DB env file is not a readable regular file: $GHOST_DB_ENV" >&2
+  exit 1
+fi
+set -a
+# shellcheck disable=SC1090
+source "$GHOST_DB_ENV"
+set +a
+: "${MYSQL_HOST:?MYSQL_HOST must be set in $GHOST_DB_ENV}"
+: "${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in $GHOST_DB_ENV}"
+export MYSQL_HOST
+export MYSQL_PORT="${MYSQL_PORT:-3306}"
+export MYSQL_DATABASE="${MYSQL_DATABASE:-ghost}"
+export MYSQL_USER="${MYSQL_USER:-ghost}"
+export MYSQL_PASSWORD
+
 export GHOST_URL="${GHOST_URL:-https://blog.christiquis.pw}"
 export BLOG_BIND_ADDRESS="${BLOG_BIND_ADDRESS:-0.0.0.0}"
 export BLOG_PORT="${BLOG_PORT:-9106}"
-export MYSQL_DATABASE="${MYSQL_DATABASE:-ghost}"
-export MYSQL_USER="${MYSQL_USER:-ghost}"
 export GHOST_VERIFY_URL="${GHOST_VERIFY_URL:-http://127.0.0.1:${BLOG_PORT}}"
 compose=(docker compose -f compose.production.yaml)
 if [[ -n "${MAIL_HOST:-}" ]]; then
@@ -25,32 +46,9 @@ for volume in "${FIELDNOTES_VOLUMES[@]}"; do
     printf 'Keeping Fieldnotes backup volume %s (not mounted by Ghost).\n' "$volume"
   fi
 done
-
-docker volume create --label app=personal-blog --label role=ghost-secrets personal-blog-ghost-secrets >/dev/null
-
-write_secret() {
-  local name=$1
-  docker run --rm --network none -v personal-blog-ghost-secrets:/secrets alpine:3.21 \
-    sh -c "umask 077
-      if [ ! -s /secrets/$name ]; then
-        tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32 > /secrets/$name
-      fi"
-}
-
-read_secret() {
-  local name=$1
-  docker run --rm --network none -v personal-blog-ghost-secrets:/secrets alpine:3.21 cat "/secrets/$name"
-}
-
-if [[ -z "${MYSQL_ROOT_PASSWORD:-}" ]]; then
-  write_secret mysql-root-password
-  MYSQL_ROOT_PASSWORD=$(read_secret mysql-root-password)
+if docker volume inspect personal-blog-ghost-mysql >/dev/null 2>&1; then
+  echo 'Keeping unused bundled MySQL volume personal-blog-ghost-mysql (not mounted, not deleted).'
 fi
-if [[ -z "${MYSQL_PASSWORD:-}" ]]; then
-  write_secret mysql-password
-  MYSQL_PASSWORD=$(read_secret mysql-password)
-fi
-export MYSQL_ROOT_PASSWORD MYSQL_PASSWORD
 
 "${compose[@]}" config --quiet
 
@@ -63,15 +61,21 @@ stop_fieldnotes() {
   fi
 }
 
+stop_bundled_db() {
+  if docker inspect personal-blog-db-1 >/dev/null 2>&1; then
+    echo 'Stopping leftover bundled personal-blog-db-1. Volume personal-blog-ghost-mysql is left in place.'
+    docker stop --time 20 personal-blog-db-1 >/dev/null 2>&1 || true
+    docker rm personal-blog-db-1 >/dev/null 2>&1 || true
+  fi
+}
+
 rollback() {
   result=$?
   trap - ERR
   echo 'Ghost deploy failed; attempting to restart Fieldnotes containers without deleting volumes.' >&2
-  echo '--- personal-blog db logs ---' >&2
-  "${compose[@]}" logs --no-color --tail 150 db >&2 || true
   echo '--- personal-blog ghost logs ---' >&2
   "${compose[@]}" logs --no-color --tail 150 ghost >&2 || true
-  docker inspect --format '{{.Name}} {{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' personal-blog-db-1 personal-blog-ghost-1 >&2 || true
+  docker inspect --format '{{.Name}} {{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}' personal-blog-ghost-1 >&2 || true
   if [[ -n "$fieldnotes_web" ]] || [[ -n "$fieldnotes_publisher" ]]; then
     docker start personal-blog-web-1 personal-blog-publisher-1 >/dev/null 2>&1 || true
   fi
@@ -79,20 +83,9 @@ rollback() {
 }
 
 stop_fieldnotes
+stop_bundled_db
 trap rollback ERR
-"${compose[@]}" up -d db --wait --wait-timeout 360
-# A previous Deploy that killed Ghost mid-boot leaves knex migrations_lock held.
-# Ghost is not running yet, so releasing it is safe.
-set +e
-"${compose[@]}" exec -T db mysql --protocol=tcp -h127.0.0.1 -uroot --silent "${MYSQL_DATABASE}" \
-  -e "UPDATE migrations_lock SET locked = 0;"
-unlock_status=$?
-set -e
-if [[ "$unlock_status" -eq 0 ]]; then
-  echo 'Released leftover Ghost knex migration lock if one was held.'
-else
-  echo 'No migrations_lock table yet (first Ghost boot) or unlock skipped.'
-fi
+# Shared ghost database is fresh; knex migrations_lock is not expected.
 "${compose[@]}" up -d --wait --wait-timeout 480
 ghost=$("${compose[@]}" ps --quiet ghost)
 [[ -n "$ghost" ]]
@@ -105,8 +98,9 @@ done
 curl -fsS -o /dev/null "${GHOST_VERIFY_URL%/}/"
 trap - ERR
 "${compose[@]}" ps
-printf 'Deployed Ghost at %s (host port %s). Fieldnotes volumes were not removed.\n' "$GHOST_URL" "$BLOG_PORT"
+printf 'Deployed Ghost at %s (host port %s) using shared MySQL %s:%s/%s. Fieldnotes and bundled MySQL volumes were not removed.\n' \
+  "$GHOST_URL" "$BLOG_PORT" "$MYSQL_HOST" "$MYSQL_PORT" "$MYSQL_DATABASE"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-  printf '## Ghost deployment\n\n- Public URL: %s\n- Host port: %s\n- Fieldnotes volumes preserved: `personal-blog-data`, `personal-blog-config`\n- Ghost volumes: `personal-blog-ghost-mysql`, `personal-blog-ghost-content`\n' \
-    "$GHOST_URL" "$BLOG_PORT" >> "$GITHUB_STEP_SUMMARY"
+  printf '## Ghost deployment\n\n- Public URL: %s\n- Host port: %s\n- MySQL: shared `%s:%s` database `%s`\n- Fieldnotes volumes preserved: `personal-blog-data`, `personal-blog-config`\n- Unused bundled MySQL volume preserved: `personal-blog-ghost-mysql`\n- Ghost content volume: `personal-blog-ghost-content`\n' \
+    "$GHOST_URL" "$BLOG_PORT" "$MYSQL_HOST" "$MYSQL_PORT" "$MYSQL_DATABASE" >> "$GITHUB_STEP_SUMMARY"
 fi

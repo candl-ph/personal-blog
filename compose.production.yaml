@@ -1,50 +1,23 @@
 name: personal-blog
 services:
-  db:
-    image: mysql:8.0
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-ghost}
-      MYSQL_USER: ${MYSQL_USER:-ghost}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
-      MYSQL_PWD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
-    volumes:
-      - ghost-mysql:/var/lib/mysql
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "mysqladmin",
-          "ping",
-          "-h",
-          "127.0.0.1",
-          "--protocol=tcp",
-          "-uroot",
-          "--silent",
-        ]
-      interval: 5s
-      timeout: 10s
-      retries: 30
-      start_period: 120s
-    restart: unless-stopped
-    security_opt: [no-new-privileges:true]
   ghost:
     image: ghost:6-alpine
-    depends_on:
-      db:
-        condition: service_healthy
     ports:
       - "${BLOG_BIND_ADDRESS:-0.0.0.0}:${BLOG_PORT:-9106}:2368"
     environment:
       NODE_ENV: production
       url: ${GHOST_URL:-https://blog.christiquis.pw}
       database__client: mysql
-      database__connection__host: db
+      database__connection__host: ${MYSQL_HOST:?Set MYSQL_HOST}
+      database__connection__port: ${MYSQL_PORT:-3306}
       database__connection__user: ${MYSQL_USER:-ghost}
       database__connection__password: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       database__connection__database: ${MYSQL_DATABASE:-ghost}
     volumes:
       - ghost-content:/var/lib/ghost/content
+    networks:
+      - default
+      - shared-db
     healthcheck:
       test:
         - CMD-SHELL
@@ -56,7 +29,9 @@ services:
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
 volumes:
-  ghost-mysql:
-    name: personal-blog-ghost-mysql
   ghost-content:
     name: personal-blog-ghost-content
+networks:
+  shared-db:
+    name: shared-db
+    external: true
