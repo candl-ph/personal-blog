@@ -52,6 +52,14 @@ export GHOST_BOOT_START_PERIOD="${GHOST_BOOT_START_PERIOD:-${GHOST_BOOT_TIMEOUT}
 compose=(docker compose -f compose.production.yaml)
 if [[ -n "${MAIL_HOST:-}" ]]; then
   compose+=( -f compose.mail.yaml )
+  # Presence only; never print credential values.
+  for mail_var in MAIL_USER MAIL_PASS; do
+    if [[ -z "${!mail_var:-}" ]]; then
+      echo "Warning: MAIL_HOST is set but ${mail_var} is empty; Ghost SMTP authentication will fail." >&2
+    fi
+  done
+else
+  echo 'MAIL_HOST is not set; deploying without the SMTP overlay.'
 fi
 
 FIELDNOTES_VOLUMES=(personal-blog-data personal-blog-config)
