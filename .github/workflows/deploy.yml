@@ -32,4 +32,11 @@ jobs:
       - name: Deploy Ghost and verify the admin setup URL
         env:
           GHOST_URL: https://blog.christiquis.pw
+          # SMTP (Brevo). deploy.sh adds compose.mail.yaml when MAIL_HOST is set.
+          # Non-secret settings are repo variables; credentials are repo secrets.
+          MAIL_HOST: ${{ vars.MAIL_HOST }}
+          MAIL_PORT: ${{ vars.MAIL_PORT }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
         run: bash scripts/deploy.sh

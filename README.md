@@ -33,6 +33,18 @@ docker compose -f compose.yaml -f compose.mail.yaml up -d
 
 Production deploy enables the same overlay automatically when `MAIL_HOST` is present in the runner environment.
 
+On homelab1 the **Deploy** workflow supplies these from GitHub settings (Settings → Secrets and variables → Actions):
+
+| Setting | Where | Production value |
+| --- | --- | --- |
+| `MAIL_HOST` | repository variable | `smtp-relay.brevo.com` |
+| `MAIL_PORT` | repository variable | `587` |
+| `MAIL_FROM` | repository variable | `christiquis <ghost@christiquis.pw>` |
+| `MAIL_USER` | repository secret | Brevo SMTP login |
+| `MAIL_PASS` | repository secret | Brevo SMTP key |
+
+Port 587 uses STARTTLS, so `MAIL_SECURE` stays at its default `false` (only port 465 needs `true`). Brevo needs both the SMTP login and the SMTP key, so if `MAIL_HOST` is set but `MAIL_USER` or `MAIL_PASS` is empty, deploy prints a warning (never the values) and Ghost email will fail. `scripts/deploy.sh` sources `/home/bst/infra/personal-blog/ghost-db.env` after the workflow sets these, so a `MAIL_*` entry in that file would override the GitHub value.
+
 ## Production (homelab1, port 9106)
 
 CI on **public-builds** validates Compose and the importer. After a green `main` build, **Deploy** runs on the homelab1-labelled public-builds runner (`scripts/deploy.sh`):
