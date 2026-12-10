@@ -32,6 +32,14 @@ jobs:
       - name: Deploy Ghost and verify the admin setup URL
         env:
           GHOST_URL: https://blog.christiquis.pw
+          # Shared MySQL (homelab1). Non-secret settings are repo variables;
+          # credentials are repo secrets. deploy.sh uses these when non-empty and
+          # falls back to /home/bst/infra/personal-blog/ghost-db.env otherwise.
+          MYSQL_HOST: ${{ vars.MYSQL_HOST }}
+          MYSQL_PORT: ${{ vars.MYSQL_PORT }}
+          MYSQL_DATABASE: ${{ vars.MYSQL_DATABASE }}
+          MYSQL_USER: ${{ secrets.MYSQL_USER }}
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
           # SMTP (Brevo). deploy.sh adds compose.mail.yaml when MAIL_HOST is set.
           # Non-secret settings are repo variables; credentials are repo secrets.
           MAIL_HOST: ${{ vars.MAIL_HOST }}
