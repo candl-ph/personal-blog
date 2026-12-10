@@ -9,6 +9,17 @@ if [[ "${1:-}" == *"--volumes"* ]] || [[ "$*" == *"--volumes"* ]]; then
   exit 1
 fi
 
+# DB settings should come from GitHub Actions secrets/variables (passed in the
+# Deploy step env). Remember any non-empty MYSQL_* values from the environment
+# before loading the host env file, so those values win over the file.
+db_env_keys=(MYSQL_HOST MYSQL_PORT MYSQL_DATABASE MYSQL_USER MYSQL_PASSWORD)
+declare -A github_db_env=()
+for key in "${db_env_keys[@]}"; do
+  if [[ -n "${!key:-}" ]]; then
+    github_db_env[$key]=${!key}
+  fi
+done
+
 GHOST_DB_ENV="${GHOST_DB_ENV:-/home/bst/infra/personal-blog/ghost-db.env}"
 if [[ -f "$GHOST_DB_ENV" && -r "$GHOST_DB_ENV" ]]; then
   set -a
@@ -34,6 +45,17 @@ else
   fi
   echo 'Using MYSQL_* from the process environment because the env file could not be read.' >&2
 fi
+# Temporary fallback: the host env file above filled in any MYSQL_* key that was
+# empty or unset in the environment. Re-apply the GitHub-provided values so they
+# take precedence. Remove this fallback (and the host env file loading) once the
+# MYSQL_* repo secrets and variables exist.
+for key in "${!github_db_env[@]}"; do
+  printf -v "$key" '%s' "${github_db_env[$key]}"
+done
+if (( ${#github_db_env[@]} > 0 )); then
+  echo "Using GitHub-provided DB settings for: ${!github_db_env[*]}"
+fi
+
 : "${MYSQL_HOST:?MYSQL_HOST must be set in $GHOST_DB_ENV or the runner environment}"
 : "${MYSQL_PASSWORD:?MYSQL_PASSWORD must be set in $GHOST_DB_ENV or the runner environment}"
 export MYSQL_HOST
